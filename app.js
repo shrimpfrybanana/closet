@@ -39,7 +39,7 @@ function putMany(store, arr) {
 }
 
 /* ---------- state ---------- */
-const S = { items: [], photoMarks: {}, charts: [], caps: {}, byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', match: 'All', review: 'All', loc: 'All', q: '', sel: null, showPrivate: false };
+const S = { items: [], photoMarks: {}, charts: [], filled: [], caps: {}, byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', match: 'All', review: 'All', loc: 'All', q: '', sel: null, showPrivate: false };
 const urlCache = new Map();
 async function photoURL(id, kind = 'thumb') {
   const key = id + ':' + kind;
@@ -67,7 +67,7 @@ async function loadAll() {
   S.byId = new Map(S.items.map(i => [i.id, i]));
   mergeTranslations((await getOne('meta', 'tr'))?.v);
   S.items.forEach(indexItem);
-  await loadLabels(); await loadModels(); await loadCharts(); await loadCaps(); await loadPhotoMarks();
+  await loadLabels(); await loadModels(); await loadCharts(); await loadFilled(); await loadCaps(); await loadPhotoMarks();
 }
 function indexItem(it) {
   it.type = cleanType(it); readReturned(it);
@@ -709,7 +709,7 @@ function scanLog() {
 
 /* ---------- backup format: "CLOSET01" + u32 headerLen + header JSON + blobs ---------- */
 async function exportBackup() {
-  toast(t('Preparing backup…'));
+  toast(t('Preparing backup…')); fillMarks();
   const items = (await getAll('items'));
   const photos = await getAll('photos');
   const parts = []; let off = 0; const meta = [];
@@ -718,7 +718,7 @@ async function exportBackup() {
     const t = [off, p.thumb.size]; parts.push(p.thumb); off += p.thumb.size;
     meta.push({ id: p.id, time: p.time, caption: p.caption, full: f, thumb: t });
   }
-  const header = new TextEncoder().encode(JSON.stringify({ v: 1, exported: new Date().toISOString(), items, photos: meta, tr: Lang.tr, labels: S.labels, models: S.models, marks: S.charts, photoMarks: S.photoMarks }));
+  const header = new TextEncoder().encode(JSON.stringify({ v: 1, exported: new Date().toISOString(), items, photos: meta, tr: Lang.tr, labels: S.labels, models: S.models, marks: S.charts, marksFilled: S.filled, photoMarks: S.photoMarks }));
   const len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, header.length);
   const blob = new Blob([new TextEncoder().encode('CLOSET01'), len, header, ...parts], { type: 'application/octet-stream' });
   const name = `closet-backup-${today()}.closet`;
@@ -752,7 +752,7 @@ async function importFile() {
     step(t('Saving items…'));
     await putMany('items', h.items);
     const words = mergeTranslations(h.tr); if (words) await saveTranslations();
-    await loadAll(); if (h.photos.length) await loadCaps(true); await mergeLabels(h.labels); await mergeCharts(h.marks); const marked = await mergePhotoMarks(h.photoMarks); const models = await mergeModels(h.models), fixed = await applyFixes(h.fixes); urlCache.clear();
+    await loadAll(); if (h.photos.length) await loadCaps(true); await mergeLabels(h.labels); await mergeFilled(h.marksFilled); await mergeCharts(h.marks); const marked = await mergePhotoMarks(h.photoMarks); const models = await mergeModels(h.models), fixed = await applyFixes(h.fixes); fillMarks(); urlCache.clear();
     step(''); toast(h.fixes ? (fixed ? t('Corrected {n} items', { n: fixed }) : t('Nothing to correct')) : models && !h.items.length ? t('Added numbers and sizes for {n} products', { n: models }) : marked && !h.items.length && !words ? t('Checked {n} photos', { n: marked }) : h.items.length || !words ? t('Imported {n} items, {p} photos', { n: h.items.length, p: n }) : t('Added {n} Chinese names', { n: words })); setTab('closet');
   } catch (e) {
     step(t('Import failed: {why}', { why: e && e.message || e }));
@@ -762,7 +762,7 @@ async function importFile() {
 
 /* ---------- boot ---------- */
 async function boot() {
-  await openDB(); await loadAll();
+  await openDB(); await loadAll(); fillMarks();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   $$('#tabs [data-tab]').forEach(b => b.onclick = () => b.dataset.tab === 'add' ? itemForm() : setTab(b.dataset.tab));
   $('#scanLog').onclick = scanLog;
