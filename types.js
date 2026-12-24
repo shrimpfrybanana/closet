@@ -50,6 +50,8 @@ async function applyFixes(fixes) {
   for (const { id, field, tryId, from, to } of fixes?.set || []) {
     const it = S.byId.get(id), x = tryId ? it?.tries?.find(y => y.id === tryId) : it;
     if (!x || same(x[field], to)) continue;
+    // With several pieces these are only a summary of what the user set on each one.
+    if (x === it && it.pieces && ['size', 'color', 'location'].includes(field)) continue;
     if (same(x[field], from) || (field === 'type' && same(x.type, cleanType({ ...it, type: from })))) { x[field] = to; changed.add(it); }
   }
   for (const { item, try: x } of fixes?.tries || []) {

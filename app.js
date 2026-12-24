@@ -72,7 +72,7 @@ async function loadAll() {
 function indexItem(it) {
   it.type = cleanType(it);
   const parts = [it.name, it.brand, it.productNo, it.color, it.size, it.type, it.material, it.comment, it.cat, it.status, it.location, it.gender,
-    ...(it.barcodes || []), ...(it.otherNos || []), ...Object.entries(it.measurements || {}).flat(),
+    ...(it.barcodes || []), ...(it.otherNos || []), ...(it.pieces || []).flatMap(p => [p.location, p.note]), ...Object.entries(it.measurements || {}).flat(),
     ...(it.tries || []).flatMap(t => [t.size, t.color, t.note, t.barcode, t.date]),
     ...(it.notes || []).map(n => n.text), ...(it.photoCaptions || []), ...searchWords(it)];
   it._s = parts.filter(Boolean).join(' ').toLowerCase();
@@ -254,9 +254,9 @@ function filterSheet() {
 }
 function cardHTML(it) {
   const pid = cardPhoto(it);
-  const size = it.size || triedSizes(it).join(' / ');
+  const size = it.size || triedSizes(it).join(' / ') || (hasPieces(it) ? `×${totalOf(it.pieces)}` : '');
   const badge = it.status && it.status !== 'Owned' && S.status === 'All' ? `<span class="badge ${esc(it.status)}">${esc(show(it, 'status'))}</span>` : '';
-  const sub = [show(it, 'color') || valueIn(itemLang(it), 'color', (it.tries || []).map(x => x.color).filter(Boolean).pop()), it.brand].filter(Boolean).join(', ');
+  const sub = [show(it, 'color') || valueIn(itemLang(it), 'color', (it.tries || []).map(x => x.color).filter(Boolean).pop()), it.brand].filter(Boolean).map(sizeText).join(', ');
   return `<button class="item" data-id="${esc(it.id)}"><span class="ph">${pid ? `<img data-pid="${esc(pid)}" alt="">` : `<span class="nophoto">${HANGER}</span>`}${badge}${sticker(size)}</span>
     <span class="nm">${esc(show(it, 'name') || t('Untitled'))}</span><span class="sub">${esc(sub)}</span>${cardLocHTML(it)}</button>`;
 }
@@ -378,8 +378,8 @@ function summaryHTML(it) {
   return `<div class="summary known">${pid ? `<img data-pid="${esc(pid)}" alt="">` : ''}
     <div><div class="t">${esc(show(it, 'name'))}</div>
     <div class="muted small-text">${esc([show(it, 'status'), it.brand, it.productNo].filter(Boolean).join(', '))}</div>
-    ${cardLocHTML(it)}
-    ${it.size ? `<div class="past">${sticker(it.size)} ${esc([matchFor(it, it.size, placeOf(it)), show(it, 'color')].filter(Boolean).join(', '))}</div>` : ''}
+    ${ownsSeveral(it) ? pieceLinesHTML(it) : cardLocHTML(it)}
+    ${it.size && !ownsSeveral(it) ? `<div class="past">${sticker(it.size)} ${esc([matchFor(it, it.size, placeOf(it)), show(it, 'color')].filter(Boolean).join(', '))}</div>` : ''}
     ${it.comment ? `<div class="past">${esc(showNote(it.comment))}</div>` : ''}${past}${notes}</div></div>`;
 }
 
@@ -388,7 +388,7 @@ function showItem(id) {
   const cover = cardPhoto(it); const pids = [cover, ...allPhotoIds(it).filter(p => p !== cover)].filter(Boolean);
   const m = Object.entries(it.measurements || {}).filter(([, v]) => v);
   const lang = itemLang(it), place = placeOf(it), label = k => tIn(lang, k);
-  const kv = [[place === 'TW' ? 'Size in the US' : 'Size in Taiwan', matchFor(it, it.size, place)], ['Brand', it.brand], ['Color', show(it, 'color')], ['Price', money(it.price, place)], ['Type', show(it, 'type')], ['Tried / bought in', label(PLACES[place])],
+  const kv = [[place === 'TW' ? 'Size in the US' : 'Size in Taiwan', matchFor(it, it.size, place)], ['Brand', it.brand], ['Color', sizeText(show(it, 'color'))], ['Price', money(it.price, place)], ['Type', show(it, 'type')], ['Tried / bought in', label(PLACES[place])],
     ['Material', show(it, 'material')], ['Gender', show(it, 'gender')], ['Date', dateText(it.date)], ['Product no.', it.productNo], ['Also sold as', otherNumbers(it).join(', ')], ['US fit', label(fitNote(it))], ['Tag codes', (it.barcodes || []).join('\n')]].filter(([, v]) => v);
   const tries = (it.tries || []).slice().sort(newestFirst);
   const uniqlo = /uniqlo/i.test(it.brand || ''), twins = groupOf(it).filter(x => x.id !== it.id);
@@ -396,7 +396,7 @@ function showItem(id) {
     ${pids.length ? `<div class="gallery" data-of="${esc(it.id)}">${pids.map(p => `<span class="tagged">${photoBtn(p, 'full')}${gallerySticker(it, p)}</span>`).join('')}</div>` : ''}
     <div class="itemhead"><h2>${esc(show(it, 'name') || t('Untitled'))}</h2>${sticker(it.size || triedSizes(it).join(' / '), true)}</div>
     ${reviewHTML(it)}
-    ${locRowHTML(it)}
+    <div id="aPieces"></div>
     ${it.comment ? `<div class="quote">${aboutHTML(it)}${esc(showNote(it.comment))}</div>` : ''}
     ${segHTML('aStatus', STATUSES, it.status)}
     <div class="btnrow even"><button class="btn" id="aTry">${t('Log try-on')}</button><button class="btn ghost" id="aNote">${t('Add note')}</button></div>
@@ -418,10 +418,10 @@ function showItem(id) {
     </div>
     <button class="btn small danger wide" id="aDel">${t('Delete item')}</button>
   `, () => {
-    bindSeg('aStatus', async v => { it.status = v; $('#aLoc').classList.toggle('hidden', !wantsLoc(it)); await saveItem(it); toast(t('Moved to {status}', { status: t(v) })); });
+    bindSeg('aStatus', async v => { it.status = v; drawPieces(it); await saveItem(it); toast(t('Moved to {status}', { status: t(v) })); });
     $$('#aTwins .result').forEach(r => r.onclick = () => showItem(r.dataset.id));
     bindPrivateSwitch(it); bindReviews(it); bindCombos(it); bindChart($('#aChart'), it);
-    $('#aLoc').onclick = () => locSheet(it);
+    drawPieces(it);
     $('#aNote').onclick = () => noteForm(it);
     if ($('#aMatch')) $('#aMatch').onsubmit = async e => { e.preventDefault();
       const v = $('#aMatchIn').value.trim(), link = /^www\./i.test(v) ? 'https://' + v : v; if (!v) return;
@@ -523,6 +523,8 @@ function itemForm(it = null, preset = {}, draft = null, saved = null) {
     return l;
   };
   const val = (id, lbl, v, attrs = '') => `<div><label for="${id}">${t(lbl)}</label><input id="${id}" value="${esc(v || '')}" ${attrs}></div>`;
+  // With several pieces these boxes hold only a summary (pieces.js).
+  const own = box => hasPieces(it) ? box.replace('<div>', '<div class="hidden">') : box;
   const list = (id, key) => `<datalist id="${id}">${[...new Set(S.items.map(i => i[key]).filter(Boolean))].map(b => `<option value="${esc(b)}">`).join('')}</datalist>`;
   openSheet(t(isNew ? 'Add item' : 'Edit item'), `<form class="f" id="if">
     ${isNew ? `<div class="btnrow even"><button type="button" class="btn ghost" id="iScan">${t('Scan tag')}</button><button type="button" class="btn ghost" id="iPh">${t('Add photos')}</button></div><button type="button" class="btn wide ghost" id="iLabel">${t('Photograph label')}</button><div id="iLabels"></div><div id="iExist"></div><div class="thumbs" id="ithumbs"></div>` : ''}
@@ -530,10 +532,11 @@ function itemForm(it = null, preset = {}, draft = null, saved = null) {
     <span class="lbl">${t('Tried / bought in')}</span>${placeSeg('iPlace', place)}
     <span class="lbl">${t('Category')}</span>${segHTML('iCat', CATS, cat)}
     <span class="lbl">${t('Status')}</span>${segHTML('iSt', STATUSES, status)}
-    <div class="two">${val('iSize', 'Size', it.size)}${val('iColor', 'Color', it.color)}
+    ${hasPieces(it) ? `<p class="muted small-text">${t('Size, color and place are set on each piece, on the item page.')}</p>` : ''}
+    <div class="two">${own(val('iSize', 'Size', it.size))}${own(val('iColor', 'Color', it.color))}
     ${val('iBrand', 'Brand', it.brand, 'list="brands"')}${val('iPrice', 'Price', it.price, 'placeholder="NT$790 / $49.90"')}</div>
     <div class="muted sizehint" id="iMatch" aria-live="polite"></div>
-    ${val('iLoc', 'Where it is now', it.location, `list="locs" autocomplete="off" placeholder="${t('Home, suitcase, storage…')}"`)}
+    ${own(val('iLoc', 'Where it is now', it.location, `list="locs" autocomplete="off" placeholder="${t('Home, suitcase, storage…')}"`))}
     <label for="iCom">${t('Comment')}</label><textarea id="iCom">${esc(it.comment || '')}</textarea>
     ${isNew ? '' : `<span class="lbl">${t('Photos')}</span><div class="thumbs" id="ithumbs"></div><button type="button" class="btn ghost small" id="iPh">${t('Add photos')}</button>
     <span class="lbl">${t('Label')}</span><div id="iLabels"></div><button type="button" class="btn ghost small" id="iLabel">${t('Photograph label')}</button>`}
@@ -581,8 +584,9 @@ function itemForm(it = null, preset = {}, draft = null, saved = null) {
     // Found only through a linked number, so it could be another season's version.
     const linkedOnly = ex => { const no = productDigits($('#iPn').value); return !!no && ex.every(x => productDigits(x.productNo) !== no && !(x.barcodes || []).some(b => $('#iBc').value.includes(b))); };
     const showExisting = (ex, none = '') => {
-      $('#iExist').innerHTML = ex.length ? `<div class="summary warn"><b>${t(linkedOnly(ex) ? 'You may already have this under another number.' : 'You already have this.')}</b> ${t('Tap it to open it, or keep going to add a new item.')}</div>` + ex.slice(0, 3).map(e => `<div data-open="${esc(e.id)}">${summaryHTML(e)}</div>${draft ? `<button type="button" class="btn wide" data-attach="${esc(e.id)}">${t('Add label to this item')}</button>` : ''}`).join('') : none;
+      $('#iExist').innerHTML = ex.length ? `<div class="summary warn"><b>${t(linkedOnly(ex) ? 'You may already have this under another number.' : 'You already have this.')}</b> ${t('Tap it to open it, or keep going to add a new item.')}</div>` + ex.slice(0, 3).map(e => `<div data-open="${esc(e.id)}">${summaryHTML(e)}</div>${e.status === 'Owned' ? `<button type="button" class="btn wide" data-another="${esc(e.id)}">${t('I have another one of this')}</button>` : ''}${draft ? `<button type="button" class="btn wide" data-attach="${esc(e.id)}">${t('Add label to this item')}</button>` : ''}`).join('') : none;
       $$('#iExist [data-open]').forEach(d => d.onclick = () => showItem(d.dataset.open)); lazyImgs($('#iExist'));
+      $$('#iExist [data-another]').forEach(b => b.onclick = () => pieceSheet(S.byId.get(b.dataset.another)));
       $$('#iExist [data-attach]').forEach(b => b.onclick = () => addLabelTo(S.byId.get(b.dataset.attach), draft));
     };
     const addLabel = async () => {
@@ -606,7 +610,9 @@ function itemForm(it = null, preset = {}, draft = null, saved = null) {
       }, addLabel);
     }
     $('#if').onsubmit = async e => { e.preventDefault();
-      Object.assign(it, read()); if (labelIds.length) it.labelPhotoIds = labelIds;
+      const had = [it.size, it.color].join('|'); Object.assign(it, read());
+      if (hasPieces(it)) syncPieces(it); else if (it.pieces && !it.pieces[0].note && had !== [it.size, it.color].join('|')) delete it.pieces; // "L *2" typed here means two again
+      if (labelIds.length) it.labelPhotoIds = labelIds;
       if ($('#iName2').value.trim() !== name2) { setOtherName(it, $('#iName2').value.trim()); await saveTranslations(); }
       await saveItem(it); if (draft) await removeLabelDraft(draft); await saved?.(); toast(t('Item saved')); showItem(it.id); };
   }, { form: true, back: isNew ? null : () => showItem(it.id), action: saveAction('if'), kept: () => !!draft });
@@ -659,14 +665,16 @@ function resultsSheet(title, code, list, onPick, extraHTML = '') {
 function scanFind() {
   scan(t('Find in closet'), code => {
     const m = findByCode(code);
-    if (m.length === 1) { showItem(m[0].id); return linkedToast(m[0], code); }
-    resultsSheet(t('Scan results'), code, m, it => showItem(it.id));
+    const open = it => needsPicking(it) ? whichPiece(it, code) : showItem(it.id);
+    if (m.length === 1) { open(m[0]); return linkedToast(m[0], code); }
+    resultsSheet(t('Scan results'), code, m, open);
   }, scanLabel);
 }
 function scanLog() {
   scan(t('Scan to log a try-on'), code => {
     const m = findByCode(code);
-    const act = it => openSheet(t('What you have'), summaryHTML(it) + `<div class="btnrow even"><button class="btn" id="lt">${t('Log try-on')}</button><button class="btn ghost" id="ln">${t('Add note')}</button></div><button class="btn wide ghost" id="lo">${t('Open item')}</button>`, () => {
+    const act = it => openSheet(t('What you have'), summaryHTML(it) + `<div class="btnrow even"><button class="btn" id="lt">${t('Log try-on')}</button><button class="btn ghost" id="ln">${t('Add note')}</button></div>${it.status === 'Owned' ? `<button class="btn wide ghost pieceadd" id="la">${t('I have another one of this')}</button>` : ''}<button class="btn wide ghost pieceadd" id="lo">${t('Open item')}</button>`, () => {
+      if ($('#la')) $('#la').onclick = () => pieceSheet(it);
       $('#lt').onclick = () => tryForm(it, code); $('#ln').onclick = () => noteForm(it); $('#lo').onclick = () => showItem(it.id);
       if (!(it.barcodes || []).includes(code) && digitsOf(code).length > 8) { it.barcodes = [...(it.barcodes || []), code]; saveItem(it); }
     });

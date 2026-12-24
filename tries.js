@@ -88,7 +88,7 @@ function bindCombos(it) {
   $$('.combo[data-try]').forEach(box => $$('[data-sort]', box).forEach(b => b.onclick = () => sortSheet(it, it.tries.find(x => x.id === box.dataset.try))));
 }
 // What the item's own comment is about, for a record that covers several pieces.
-const aboutHTML = it => { const s = comboText(it.size, show(it, 'color')); return s ? `<div class="muted small-text about">${t('About {what}', { what: esc(s) })}</div>` : ''; };
+const aboutHTML = it => { const s = comboText(it.size, sizeText(show(it, 'color'))); return s ? `<div class="muted small-text about">${t('About {what}', { what: esc(s) })}</div>` : ''; };
 
 const tryOf = (it, p) => (it.tries || []).find(x => (x.photoIds || []).includes(p));
 const gallerySticker = (it, p) => { const x = tryOf(it, p); return x && !isMixed(x) ? sticker(comboText(x.size, tryColor(it, x))) : ''; };

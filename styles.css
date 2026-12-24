@@ -333,3 +333,19 @@ form.f .strip figure select{margin-top:6px;padding:6px 26px 6px 8px;min-height:4
 .viewerinfo{padding:10px 16px 14px;max-height:30vh;overflow-y:auto}
 .viewerinfo:empty{display:none}
 .viewerinfo .note{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}
+
+/* ---------- several pieces of one item ---------- */
+#aPieces .unithead{margin:20px 0 4px}
+.piece{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;touch-action:manipulation;cursor:pointer}
+.piece .piecesize{flex:0 1 auto;max-width:35%;min-width:0;display:flex}
+.piece .piecesize:empty{display:none}
+.piece .rowtext{flex:1;min-width:0}
+.piece b{display:block;font-weight:600}
+.piece .piecenote{display:block;margin-top:2px;color:var(--muted)}
+.piece .count{font-weight:750;font-variant-numeric:tabular-nums}
+.piece>svg{width:18px;height:18px;color:var(--muted)}
+.pieceadd{margin-top:12px}
+.pieceacts{display:grid;gap:8px;margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
+.stepper{display:flex;gap:8px}
+.stepper .btn{flex:none;width:56px;padding:0;font-size:22px}
+form.f .stepper input{flex:0 1 80px;text-align:center;font-weight:700}

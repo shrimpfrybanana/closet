@@ -58,7 +58,7 @@ function groupCardHTML(g) {
   const badge = S.status === 'All' && (mixed || (statuses[0] && statuses[0] !== 'Owned'))
     ? `<span class="badge ${mixed ? '' : esc(statuses[0])}">${esc(statuses.map(s => tIn(itemLang(lead), s)).join(' + '))}</span>` : '';
   const sizes = uniq(g.flatMap(x => x.size ? [x.size] : triedSizes(x)));
-  const sub = [...uniq(g.flatMap(colorsOf)), lead.brand].filter(Boolean).join(', ');
+  const sub = [...uniq(g.flatMap(colorsOf)), lead.brand].filter(Boolean).map(sizeText).join(', ');
   return `<button class="item" data-group="${esc(g.map(x => x.id).join(' '))}"><span class="ph">${pid ? `<img data-pid="${esc(pid)}" alt="">` : `<span class="nophoto">${HANGER}</span>`}<span class="cardtop">${badge}<span class="stack" role="img" aria-label="${esc(t('{n} records', { n: g.length }))}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="12" height="12" rx="2"/><path d="M8 4h10a2 2 0 0 1 2 2v10"/></svg>${g.length}</span></span>${sticker(sizes.join(' / '))}</span>
     <span class="nm">${esc(show(lead, 'name') || t('Untitled'))}</span><span class="sub">${esc(sub)}</span></button>`;
 }
@@ -67,7 +67,7 @@ function groupRowHTML(it, lead) {
   const pid = cardPhoto(it), place = placeOf(it), name = show(it, 'name');
   const line = [show(it, 'status'), tIn(itemLang(it), PLACES[place]), matchFor(it, it.size, place), money(it.price, place), it.productNo !== lead.productNo && it.productNo];
   return `<button type="button" class="result" data-id="${esc(it.id)}">${pid ? `<img data-pid="${esc(pid)}" alt="">` : '<span class="noimg"></span>'}
-    <span class="rowtext"><b>${esc(colorsOf(it).join(', ') || t('No color noted'))}</b>${name && name !== show(lead, 'name') ? `<br><span class="small-text">${esc(name)}</span>` : ''}<br><span class="muted small-text">${esc(line.filter(Boolean).join(', '))}</span></span>${sticker(sizesOf(it))}</button>`;
+    <span class="rowtext"><b>${esc(colorsOf(it).map(sizeText).join(', ') || t('No color noted'))}</b>${name && name !== show(lead, 'name') ? `<br><span class="small-text">${esc(name)}</span>` : ''}<br><span class="muted small-text">${esc(line.filter(Boolean).join(', '))}</span></span>${sticker(sizesOf(it))}</button>`;
 }
 
 // The group an item was opened from, so Back returns to it. Cleared when the sheet closes.
