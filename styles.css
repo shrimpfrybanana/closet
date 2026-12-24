@@ -197,3 +197,15 @@ main>h3:first-child{margin-top:6px}
 .sizes{width:100%;border-collapse:collapse;margin:8px 0 16px;table-layout:fixed}
 .sizes th,.sizes td{text-align:left;padding:9px 0;border-bottom:1px solid var(--line)}
 .sizes th{font-weight:400;color:var(--muted)}
+
+/* ---------- cm / inch switch: both units shown, the one in use marked ---------- */
+.units{gap:0;padding:3px;min-height:34px;flex:none;color:var(--muted)}
+.units span{min-width:30px;padding:0 6px;line-height:28px;border-radius:8px;text-align:center}
+[data-unit-now=cm] .units [data-unit=cm],[data-unit-now=in] .units [data-unit=in]{background:var(--seg-on);color:var(--ink);font-weight:700;box-shadow:0 0 0 1px var(--line)}
+.titlebar .units{align-self:flex-start;margin-top:1px}
+.titlebar #countLabel{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.unithead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:28px 0 8px}
+.unithead h3,form.f .unithead label{margin:0}
+form.f .unithead{margin:16px 0 6px}
+.measures b span{font-size:inherit;color:inherit}
+.measures .range b{font-size:17px;line-height:28px;white-space:nowrap}

@@ -62,10 +62,10 @@ function sizeGuideHTML() {
     <h3>${t('Checked brands')}</h3>
     <table class="sizes">${SIZE_BRANDS.map(b => row(esc(b.name), b.cuts.map(c => cut[c]).join(' · '))).join('')}</table>
     <p class="muted">${t('Anything else is marked rough: it uses the same one-size step, but no comparison was found for that brand or cut.')}</p>
-    <h3>${t("Uniqlo women's, body size in cm")}</h3>
+    <div class="unithead"><h3>${t("Uniqlo women's, body size")}</h3>${unitButton()}</div>
     <table class="sizes"><tr><th></th><th>${t('Taiwan')}</th><th>${t('US')}</th></tr>
-      <tr><td>${t('Waist')} 75–81</td><td>XL</td><td>L</td></tr>
-      <tr><td>${t('Hip')}</td><td>XL 98–104</td><td>L 101–107</td></tr></table>
-    <p class="muted">${t('US hips run about 3 cm bigger even after the one-size step, and Taiwan tops can be shorter in the body and sleeves.')}</p>
+      <tr><td>${t('Waist')} ${cmHTML('75–81')}</td><td>XL</td><td>L</td></tr>
+      <tr><td>${t('Hip')}</td><td>XL ${cmHTML('98–104')}</td><td>L ${cmHTML('101–107')}</td></tr></table>
+    <p class="muted">${t('US hips run about {n} bigger even after the one-size step, and Taiwan tops can be shorter in the body and sleeves.', { n: cmHTML(t('3 cm')) })}</p>
     <p class="muted">${t('If a label prints both sizes, type the other one when you edit the item. It is used instead of this guide.')}</p>`;
 }
