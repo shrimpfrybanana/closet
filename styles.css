@@ -215,3 +215,15 @@ main>h3:first-child{margin-top:6px}
 form.f .unithead{margin:16px 0 6px}
 .measures b span{font-size:inherit;color:inherit}
 .measures .range b{font-size:17px;line-height:28px;white-space:nowrap}
+
+/* ---------- hidden items: the eye in the search row, and the switch on an item ---------- */
+.iconbtn{flex:none}
+#eyeBtn{color:var(--muted)}
+#eyeBtn.on{background:var(--accent);color:var(--accent-ink)}
+#eyeBtn.on .slash{display:none}
+.empty p{margin:18px 0 0}
+.switch{flex:none;width:50px;height:30px;border-radius:15px;background:var(--line);padding:2px;transition:background .15s}
+.switch::after{content:"";display:block;width:26px;height:26px;border-radius:13px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s}
+[aria-checked=true]>.switch{background:var(--accent)}
+[aria-checked=true]>.switch::after{transform:translateX(20px)}
+.kv+.rows{margin-top:-1px}

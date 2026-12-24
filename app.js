@@ -39,7 +39,7 @@ function putMany(store, arr) {
 }
 
 /* ---------- state ---------- */
-const S = { items: [], byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', q: '' };
+const S = { items: [], byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', q: '', showPrivate: false };
 const urlCache = new Map();
 async function photoURL(id, kind = 'thumb') {
   const key = id + ':' + kind;
@@ -74,12 +74,13 @@ function indexItem(it) {
     ...(it.tries || []).flatMap(t => [t.size, t.color, t.note, t.barcode, t.date]),
     ...(it.notes || []).map(n => n.text), ...(it.photoCaptions || []), ...searchWords(it)];
   it._s = parts.filter(Boolean).join(' ').toLowerCase();
+  it._p = looksPrivate(it);
   it._t = it.updated || it.created || it.date || '';
 }
 const saveTranslations = () => putOne('meta', { k: 'tr', v: Lang.tr });
 async function saveItem(it) {
   it.updated = new Date().toISOString();
-  const clean = { ...it }; delete clean._s; delete clean._t;
+  const clean = { ...it }; delete clean._s; delete clean._t; delete clean._p;
   await putOne('items', clean);
   indexItem(it);
   if (!S.byId.has(it.id)) S.items.push(it);
@@ -186,6 +187,7 @@ function setTab(tab) {
   render();
 }
 function render() {
+  renderEye();
   if (S.tab === 'closet') return renderCloset();
   if (S.tab === 'tries') return renderTries();
   if (S.tab === 'more') return renderMore();
@@ -193,7 +195,7 @@ function render() {
 const brandKey = b => (b || '').trim().toLowerCase();
 function matches(it, skip = '') {
   const terms = S.q.toLowerCase().split(/\s+/).filter(Boolean);
-  return (skip === 'cat' || S.cat === 'All' || it.cat === S.cat) &&
+  return (skip === 'private' ? isPrivate(it) : !isHidden(it)) && (skip === 'cat' || S.cat === 'All' || it.cat === S.cat) &&
     (skip === 'status' || S.status === 'All' || it.status === S.status) &&
     (S.brand === 'All' || brandKey(it.brand) === S.brand) &&
     (S.type === 'All' || it.type === S.type) &&
@@ -209,7 +211,7 @@ function filtered() {
 // The same brand typed as "UNIQLO" and "Uniqlo" is one choice, shown with its most common spelling.
 function brandList() {
   const m = new Map();
-  S.items.forEach(({ brand }) => { const k = brandKey(brand); if (!k) return; const e = m.get(k) || m.set(k, { k, n: 0, names: {} }).get(k); e.n++; e.names[brand.trim()] = (e.names[brand.trim()] || 0) + 1; });
+  visibleItems().forEach(({ brand }) => { const k = brandKey(brand); if (!k) return; const e = m.get(k) || m.set(k, { k, n: 0, names: {} }).get(k); e.n++; e.names[brand.trim()] = (e.names[brand.trim()] || 0) + 1; });
   return [...m.values()].map(e => ({ k: e.k, n: e.n, name: Object.entries(e.names).sort((a, b) => b[1] - a[1])[0][0] })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
 }
 const moreFilters = () => (S.brand !== 'All') + (S.type !== 'All') + (S.sort !== 'recent');
@@ -223,7 +225,7 @@ function renderFilters() {
   $('#filters .chips').scrollLeft = x;
 }
 function filterSheet() {
-  const types = [...new Set(S.items.map(i => i.type).filter(Boolean))].sort();
+  const types = [...new Set(visibleItems().map(i => i.type).filter(Boolean))].sort();
   const opts = (arr, on) => arr.map(([v, l]) => `<option value="${esc(v)}" ${v === on ? 'selected' : ''}>${esc(l)}</option>`).join('');
   const btn = () => { const n = filtered().length; $('#fDone').textContent = n === 1 ? t('Show 1 item') : t('Show {n} items', { n }); };
   openSheet(t('Filter and sort'), `<form class="f" id="ff">
@@ -248,11 +250,11 @@ function cardHTML(it) {
 function renderCloset() {
   $('#viewTitle').textContent = t('Closet');
   renderFilters();
-  const list = filtered();
-  $('#countLabel').textContent = list.length === S.items.length ? t('{n} items', { n: list.length }) : t('{n} of {total}', { n: list.length, total: S.items.length });
+  const list = filtered(), total = visibleItems().length;
+  $('#countLabel').textContent = list.length === total ? t('{n} items', { n: list.length }) : t('{n} of {total}', { n: list.length, total });
   const main = $('#main');
   if (!S.items.length) { main.innerHTML = labelBannerHTML() + `<div class="empty"><strong>${t('Your closet is empty')}</strong>${t('Import your closet file, or add your first item.')}<br><button class="btn" id="goImport">${t('Import closet file')}</button></div>`; $('#goImport').onclick = () => setTab('more'); return; }
-  main.innerHTML = labelBannerHTML() + (list.length ? `<div class="grid">${list.map(cardHTML).join('')}</div>` : `<div class="empty"><strong>${t('Nothing matches')}</strong>${t('Try a shorter search or fewer filters.')}<br><button class="btn ghost" id="clearAll">${t('Clear search and filters')}</button></div>`);
+  main.innerHTML = labelBannerHTML() + (list.length ? `<div class="grid">${list.map(cardHTML).join('')}</div>` : `<div class="empty"><strong>${t('Nothing matches')}</strong>${t('Try a shorter search or fewer filters.')}${S.showPrivate ? '' : hiddenMatchHTML(S.items.filter(it => matches(it, 'private')).length)}<br><button class="btn ghost" id="clearAll">${t('Clear search and filters')}</button></div>`);
   if (!list.length) $('#clearAll').onclick = () => { clearFilters(); render(); };
   lazyImgs(main);
 }
@@ -268,8 +270,8 @@ function tryHTML(it, x, inItem) {
 function renderTries() {
   $('#viewTitle').textContent = t('Try-ons');
   const terms = S.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const rows = [];
-  S.items.forEach(it => (it.tries || []).forEach(x => { if (terms.every(w => it._s.includes(w))) rows.push({ it, x, date: x.date }); }));
+  const rows = [], found = it => terms.every(w => it._s.includes(w));
+  visibleItems().forEach(it => (it.tries || []).forEach(x => { if (found(it)) rows.push({ it, x, date: x.date }); }));
   rows.sort(newestFirst);
   $('#countLabel').textContent = rows.length === 1 ? t('1 try-on') : t('{n} try-ons', { n: rows.length });
   let html = '', day = null;
@@ -278,7 +280,7 @@ function renderTries() {
     if (d !== day) { day = d; html += `<div class="day">${esc(dateText(x.date, true) || t('No date'))}</div>`; }
     html += tryHTML(it, x);
   }
-  $('#main').innerHTML = html || (S.q ? `<div class="empty"><strong>${t('Nothing matches')}</strong>${t('Try a shorter search.')}</div>` : `<div class="empty"><strong>${t('No try-ons yet')}</strong>${t('In a store, tap the scan button and point it at the tag.')}</div>`);
+  $('#main').innerHTML = html || (S.q ? `<div class="empty"><strong>${t('Nothing matches')}</strong>${t('Try a shorter search.')}${hiddenMatchHTML(S.items.filter(it => isHidden(it) && it.tries?.length && found(it)).length)}</div>` : `<div class="empty"><strong>${t('No try-ons yet')}</strong>${t('In a store, tap the scan button and point it at the tag.')}</div>`);
   lazyImgs($('#main'));
 }
 async function renderMore() {
@@ -297,6 +299,7 @@ async function renderMore() {
     <h3>${t('Language')}</h3>
     <div class="seg" id="langRow" role="group">${[['place', 'By place'], ['zh', 'All Chinese']].map(([m, l]) => `<button class="${Lang.mode === m ? 'on' : ''}" data-lang="${m}" aria-pressed="${Lang.mode === m}">${t(l)}</button>`).join('')}</div>
     <p class="muted small-text">${t('By place shows each item in the language of where you tried or bought it: Chinese for Taiwan, English for the US.')}</p>
+    ${privateRowsHTML()}
     ${await keyRowHTML()}
     <h3>${t('In the store')}</h3>
     <div class="rows"><button class="row" id="sizeBtn"><span>${t('Taiwan and US sizes')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="row" id="scanUq"><span>${t('Scan a tag to open it on Uniqlo')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
@@ -310,6 +313,7 @@ async function renderMore() {
   $('#bkBtn').onclick = exportBackup;
   $('#impBtn').onclick = importFile;
   $$('#langRow [data-lang]').forEach(b => b.onclick = () => switchLang(b.dataset.lang));
+  bindSeg('privSeg', v => setShowPrivate(v === 'Showing'));
   $('#keyRow').onclick = keySheet;
   $('#scanUq').onclick = () => scan(t('Scan to open on Uniqlo'), code => {
     const m = findByCode(code); const it = m[0];
@@ -349,7 +353,7 @@ function summaryHTML(it) {
   const past = (it.tries || []).slice().sort(newestFirst).slice(0, 6)
     .map(x => `<div class="past">${sticker(x.size)} ${esc([matchFor(it, x.size, tryPlace(it, x)), valueIn(langFor(tryPlace(it, x)), 'color', x.color), dateText(x.date)].filter(Boolean).join(', '))}${x.note ? `<div>${esc(showNote(x.note))}</div>` : ''}</div>`).join('');
   const notes = (it.notes || []).slice(-3).reverse().map(n => `<div class="past">${esc(showNote(n.text))} <span class="muted small-text">${esc(dateText(n.date))}</span></div>`).join('');
-  const pid = coverId(it);
+  const pid = !isHidden(it) && coverId(it);
   return `<div class="summary known">${pid ? `<img data-pid="${esc(pid)}" alt="">` : ''}
     <div><div class="t">${esc(show(it, 'name'))}</div>
     <div class="muted small-text">${esc([show(it, 'status'), it.brand, it.productNo].filter(Boolean).join(', '))}</div>
@@ -377,6 +381,7 @@ function showItem(id) {
     ${m.length ? `<div class="unithead"><h3>${label('Measurements')}</h3>${unitButton()}</div><div class="measures">${m.map(([k, v]) => `<div class="${String(v).length > 9 ? 'long' : /[-–~]/.test(v) ? 'range' : ''}"><b>${cmHTML(v)}</b><span>${esc(valueIn(lang, 'measure', k))}</span></div>`).join('')}</div>` : ''}
     ${kv.length ? `<h3>${label('Details')}</h3><dl class="kv">${kv.map(([k, v]) => `<dt>${esc(label(k))}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}
     ${twins.length ? `<h3>${label('Same product, other number')}</h3><div id="aTwins">${twins.map(resultHTML).join('')}</div>` : ''}
+    ${privateSwitchHTML(it)}
     <div class="btnrow">
       <button class="btn small ghost" id="aPhoto">${t('Add photos')}</button>
       <button class="btn small ghost" id="aLink">${t('Scan to link tag')}</button>
@@ -386,6 +391,7 @@ function showItem(id) {
   `, () => {
     bindSeg('aStatus', async v => { it.status = v; await saveItem(it); toast(t('Moved to {status}', { status: t(v) })); });
     $$('#aTwins .result').forEach(r => r.onclick = () => showItem(r.dataset.id));
+    bindPrivateSwitch(it);
     $('#aNote').onclick = () => noteForm(it);
     $('#aTry').onclick = () => tryForm(it);
     $('#aPhoto').onclick = async () => { const f = await pickPhotos(); if (!f.length) return; toast(t('Saving photos…')); it.photoIds = [...(await addPhotos(f)), ...(it.photoIds || [])]; await saveItem(it); showItem(it.id); };
@@ -594,7 +600,7 @@ async function scan(title, onCode, onLabel = null) {
       text => finish(text), () => {});
   } catch (err) { $('#scanHint').textContent = t('Camera not available ({why}). Type the code below.', { why: err?.message || err }); }
 }
-const resultHTML = it => `<button type="button" class="result" data-id="${esc(it.id)}">${coverId(it) ? `<img data-pid="${esc(coverId(it))}" alt="">` : '<span class="noimg"></span>'}
+const resultHTML = it => `<button type="button" class="result" data-id="${esc(it.id)}">${coverId(it) && !isHidden(it) ? `<img data-pid="${esc(coverId(it))}" alt="">` : '<span class="noimg"></span>'}
   <span><b>${esc(show(it, 'name'))}</b><br><span class="muted small-text">${esc([show(it, 'status'), it.brand, sizeText(it.size || triedSizes(it).join(' / ')), it.productNo].filter(Boolean).join(', '))}</span></span></button>`;
 function resultsSheet(title, code, list, onPick, extraHTML = '') {
   openSheet(title, `<div class="muted">${t('Code: {code}', { code: esc(code) })}</div>${extraHTML}
@@ -699,6 +705,7 @@ async function boot() {
   $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') leaveSheet(false); });
   $('#viewerClose').onclick = closeViewer;
   document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('#viewer').classList.contains('hidden')) closeViewer(); else if (!$('#sheet').classList.contains('hidden')) leaveSheet(true); });
+  $('#eyeBtn').onclick = () => setShowPrivate(!S.showPrivate);
   $('#langBtn').onclick = () => switchLang(Lang.mode === 'zh' ? 'place' : 'zh');
   document.addEventListener('unitchange', () => sheetOpts.onUnit?.());
   applyStatic();
