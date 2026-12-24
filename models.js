@@ -5,7 +5,6 @@
 Object.assign(ZH, {
   'Other product numbers, separated by commas': '其他商品編號，用逗號分隔',
   'Also sold as': '其他編號',
-  'Same product, other number': '同一商品，不同編號',
   'Same product, saved under number {no}': '同一商品，已用編號 {no} 儲存',
   'You may already have this under another number.': '你可能已經有這件，只是編號不同。',
   'Added numbers and sizes for {n} products': '已加入 {n} 款商品的編號與尺寸',
@@ -35,14 +34,16 @@ async function mergeModels(list) {
 
 // The 6-digit product number, without the prefix printed on tags (251-485303 → 485303). Shorter codes have none.
 const productDigits = no => { const d = digitsOf(no); return d.length < 6 ? '' : d.slice(-6); };
-const itemNos = it => [it.productNo, ...(it.otherNos || [])].map(productDigits).filter(Boolean);
+// One box can hold two numbers, such as "450189 / 455400".
+const splitNos = no => String(no || '').split(/[\/,，、]/);
+const itemNos = it => [it.productNo, ...(it.otherNos || [])].flatMap(splitNos).map(productDigits).filter(Boolean);
 const modelOf = it => { const nos = itemNos(it); return S.models.find(m => m.nos.some(n => nos.includes(n))); };
 // Every number an item is sold under, its own first.
 function allNos(it) {
   const nos = itemNos(it);
   return [...new Set([...nos, ...S.models.filter(m => m.nos.some(n => nos.includes(n))).flatMap(m => m.nos)])];
 }
-const otherNumbers = it => allNos(it).filter(n => n !== productDigits(it.productNo));
+const otherNumbers = it => allNos(it).filter(n => !splitNos(it.productNo).map(productDigits).includes(n));
 // Other items that are the same product, by any of their numbers.
 function sameModelItems(it) {
   const nos = allNos(it);
