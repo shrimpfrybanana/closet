@@ -215,3 +215,13 @@ main>h3:first-child{margin-top:6px}
 form.f .unithead{margin:16px 0 6px}
 .measures b span{font-size:inherit;color:inherit}
 .measures .range b{font-size:17px;line-height:28px;white-space:nowrap}
+
+/* ---------- matched to a product, or not ---------- */
+h2.group{font-size:18px;margin:32px 0 10px}
+h2.group:first-child,.labelbar+h2.group{margin-top:2px}
+h2.group .muted{font-weight:500;font-variant-numeric:tabular-nums}
+.hint{margin:0 0 12px}
+form.matchbox label{margin:0 0 2px}
+.matchrow{display:flex;gap:8px;margin-top:10px}
+form.f .matchrow input{flex:1;width:auto}
+#aMatchMsg:not(:empty){margin-top:8px}
