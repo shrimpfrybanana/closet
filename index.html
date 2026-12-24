@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Closet</title>
-<meta name="theme-color" content="#f6f1ea" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1b1917" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10141b" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -21,15 +21,15 @@
     <div class="titlebar">
       <h1 id="viewTitle">Closet</h1>
       <span id="countLabel" class="muted"></span>
-      <button class="chip" id="langBtn" style="margin-left:auto" lang="zh-Hant">全中文</button>
+      <button class="chip" id="langBtn" lang="zh-Hant">全中文</button>
     </div>
     <div class="searchrow" id="searchRow">
-      <input id="q" type="search" placeholder="Search name, color, size, code, notes…" data-t-ph="Search name, color, size, code, notes…" autocomplete="off" enterkeyhint="search">
+      <input id="q" type="search" placeholder="Name, color, size, code…" data-t-ph="Name, color, size, code…" aria-label="Search" data-t-label="Search" autocomplete="off" enterkeyhint="search">
       <button class="iconbtn" id="scanFind" aria-label="Scan to find" data-t-label="Scan to find">
         <svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>
       </button>
     </div>
-    <div class="chips" id="filters"></div>
+    <div id="filters"></div>
   </header>
 
   <main id="main"></main>
@@ -43,9 +43,9 @@
   </nav>
 </div>
 
-<div id="sheet" class="sheet hidden" role="dialog" aria-modal="true">
-  <div class="sheet-card">
-    <div class="sheet-head"><button class="textbtn" id="sheetBack" data-t="Close">Close</button><strong id="sheetTitle"></strong><span id="sheetAction"></span></div>
+<div id="sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="sheet-card" tabindex="-1">
+    <div class="sheet-head"><button class="textbtn" id="sheetBack">Close</button><strong id="sheetTitle"></strong><span id="sheetAction"></span></div>
     <div id="sheetBody"></div>
   </div>
 </div>
@@ -55,13 +55,16 @@
   <div id="reader"></div>
   <div class="scan-hint" id="scanHint" data-t="Point at the barcode on the tag">Point at the barcode on the tag</div>
   <form id="manualForm" class="scan-manual">
-    <input id="manualCode" inputmode="numeric" placeholder="or type code / product no. (e.g. 485303)" data-t-ph="or type code / product no. (e.g. 485303)">
+    <input id="manualCode" inputmode="numeric" placeholder="Or type the code, e.g. 485303" data-t-ph="Or type the code, e.g. 485303" aria-label="Tag code" data-t-label="Tag code">
     <button class="btn" data-t="Go">Go</button>
   </form>
 </div>
 
-<div id="viewer" class="viewer hidden"><img id="viewerImg" alt=""><div id="viewerCap"></div><button class="textbtn light" id="viewerClose" data-t="Close">Close</button></div>
-<div id="toast" class="toast hidden"></div>
+<div id="viewer" class="viewer hidden" role="dialog" aria-modal="true" aria-label="Photos" data-t-label="Photos">
+  <div class="viewbar"><button class="textbtn light" id="viewerClose" data-t="Close">Close</button><span id="viewerCount"></span><button class="textbtn light" id="viewerCover" data-t="Use as cover">Use as cover</button></div>
+  <div class="pages" id="viewerPages"></div>
+</div>
+<div id="toast" class="toast hidden" role="status"></div>
 
 <script src="vendor/html5-qrcode.min.js"></script>
 <script src="lang.js"></script>
