@@ -7,14 +7,6 @@ const TYPES = {
   Bottoms: ['Long pants', 'Cropped pants', 'Shorts', 'Skirt', 'Leggings', 'Underwear'],
   Others: ['Bra', 'Socks', 'Shoes', 'Gloves', 'Bag'],
 };
-Object.assign(ZH, {
-  'No type yet': '尚未分類', 'Corrected {n} items': '已修正 {n} 件', 'Nothing to correct': '沒有需要修正的項目',
-});
-Object.assign(WORDS, {
-  'Short sleeve': '短袖', 'Long sleeve': '長袖', 'Dress': '洋裝',
-  'Long pants': '長褲', 'Cropped pants': '中長褲', 'Shorts': '短褲', 'Skirt': '裙子', 'Leggings': '內搭褲／緊身褲',
-  'Gloves': '手套', 'Bag': '包包',
-});
 
 const OLD_TYPES = { 'Tops:Short': 'Short sleeve', 'Tops:Long': 'Long sleeve', 'Bottoms:Short': 'Shorts', 'Bottoms:Mid': 'Cropped pants', 'Bottoms:Long': 'Long pants' };
 function cleanType(it) {
@@ -31,18 +23,17 @@ function typesIn(items) {
   const used = new Set(items.map(i => i.type).filter(Boolean)), known = Object.values(TYPES).flat();
   return [...known.filter(y => used.has(y)), ...[...used].filter(y => !known.includes(y)).sort()];
 }
-const typeLabel = y => valueIn(uiLang(), 'type', y);
 // Shown under the category once one is picked.
 function typeChipsHTML() {
   if (S.cat === 'All') return '';
   const pool = S.items.filter(it => matches(it, 'type')), types = typesIn(pool);
   if (S.type !== 'All' && !types.includes(S.type)) types.push(S.type);
-  return types.length ? `<div class="chips types">${types.map(y => `<button class="chip ${S.type === y ? 'on' : ''}" data-g="type" data-v="${esc(y)}" aria-pressed="${S.type === y}"><span>${esc(typeLabel(y))}</span><span class="n">${pool.filter(i => i.type === y).length}</span></button>`).join('')}</div>` : '';
+  return types.length ? `<div class="chips types">${types.map(y => `<button class="chip ${S.type === y ? 'on' : ''}" data-g="type" data-v="${esc(y)}" aria-pressed="${S.type === y}"><span>${esc(y)}</span><span class="n">${pool.filter(i => i.type === y).length}</span></button>`).join('')}</div>` : '';
 }
 function typeOptionsHTML(cat, type) {
   const list = [...TYPES[cat] || []];
   if (type && !list.includes(type)) list.push(type);
-  return `<option value="">${t('No type yet')}</option>` + list.map(y => `<option value="${esc(y)}" ${y === type ? 'selected' : ''}>${esc(typeLabel(y))}</option>`).join('');
+  return `<option value="">${t('No type yet')}</option>` + list.map(y => `<option value="${esc(y)}" ${y === type ? 'selected' : ''}>${esc(y)}</option>`).join('');
 }
 
 /* ---------- corrections from a file ----------

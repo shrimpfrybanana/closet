@@ -17,7 +17,7 @@ const HEATTECH = /heat\s?tech|發熱衣|發熱褲/i;
 const HEATTECH_OUTER = /\b(socks?|gloves?|mittens?|hats?|caps?|beanies?|scarf|scarves|snood|blankets?|slippers?|jeans|denim|coats?|jackets?|parkas?|skirts?|trousers|pants)\b|襪|手套|帽|圍巾|脖圍|毯|拖鞋|牛仔|外套|裙|長褲|寬褲/i;
 function looksPrivate(it) {
   if (UNDERWEAR.test(it.type || '')) return true;
-  const name = `${it.name || ''} ${otherName(it.name || '')}`;
+  const name = `${it.name || ''} ${otherName(it)}`;
   if (HEATTECH.test(name)) return !HEATTECH_OUTER.test(`${name} ${it.type || ''}`);
   return UNDERWEAR.test(name) && !WORN_OUTSIDE.test(name);
 }
