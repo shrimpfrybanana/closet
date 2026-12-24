@@ -39,7 +39,7 @@ function putMany(store, arr) {
 }
 
 /* ---------- state ---------- */
-const S = { items: [], byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', match: 'All', q: '' };
+const S = { items: [], byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', match: 'All', loc: 'All', q: '' };
 const urlCache = new Map();
 async function photoURL(id, kind = 'thumb') {
   const key = id + ':' + kind;
@@ -201,7 +201,7 @@ function matches(it, skip = '') {
     (skip === 'status' || S.status === 'All' || it.status === S.status) &&
     (skip === 'match' || S.match === 'All' || !isMatched(it)) &&
     (S.brand === 'All' || brandKey(it.brand) === S.brand) &&
-    (S.type === 'All' || it.type === S.type) &&
+    (S.type === 'All' || it.type === S.type) && matchesLoc(it) &&
     terms.every(t => it._s.includes(t));
 }
 function filtered() {
@@ -217,8 +217,8 @@ function brandList() {
   S.items.forEach(({ brand }) => { const k = brandKey(brand); if (!k) return; const e = m.get(k) || m.set(k, { k, n: 0, names: {} }).get(k); e.n++; e.names[brand.trim()] = (e.names[brand.trim()] || 0) + 1; });
   return [...m.values()].map(e => ({ k: e.k, n: e.n, name: Object.entries(e.names).sort((a, b) => b[1] - a[1])[0][0] })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
 }
-const moreFilters = () => (S.brand !== 'All') + (S.type !== 'All') + (S.sort !== 'recent');
-function clearFilters() { S.cat = S.status = S.brand = S.type = S.match = 'All'; S.sort = 'recent'; S.q = ''; $('#q').value = ''; }
+const moreFilters = () => (S.brand !== 'All') + (S.type !== 'All') + (S.loc !== 'All') + (S.sort !== 'recent');
+function clearFilters() { S.cat = S.status = S.brand = S.type = S.match = S.loc = 'All'; S.sort = 'recent'; S.q = ''; $('#q').value = ''; }
 function renderFilters() {
   const old = $('#filters .chips'); const x = old ? old.scrollLeft : 0;
   const pool = S.items.filter(it => matches(it, 'status')); const n = moreFilters();
@@ -236,12 +236,13 @@ function filterSheet() {
   openSheet(t('Filter and sort'), `<form class="f" id="ff">
     <label for="fBrand">${t('Brand')}</label><select id="fBrand">${opts([['All', t('All brands')], ...brandList().map(b => [b.k, `${b.name} (${b.n})`])], S.brand)}</select>
     <label for="fType">${t('Type')}</label><select id="fType">${opts([['All', t('All types')], ...types.map(y => [y, valueIn(uiLang(), 'type', y)])], S.type)}</select>
+    <label for="fLoc">${t('Where it is now')}</label><select id="fLoc">${opts(locOptions(), S.loc)}</select>
     <label for="fSort">${t('Sort by')}</label><select id="fSort">${opts([['recent', t('Newest first')], ['name', t('Name')], ['brand', t('Brand')], ['price', t('Price, high to low')]], S.sort)}</select>
     <button class="btn wide save" id="fDone"></button></form>`, () => {
     btn();
-    $('#ff').onchange = () => { S.brand = $('#fBrand').value; S.type = $('#fType').value; S.sort = $('#fSort').value; btn(); };
+    $('#ff').onchange = () => { S.brand = $('#fBrand').value; S.type = $('#fType').value; S.loc = $('#fLoc').value; S.sort = $('#fSort').value; btn(); };
     $('#ff').onsubmit = e => { e.preventDefault(); closeSheet(); window.scrollTo(0, 0); };
-    $('#fReset').onclick = () => { S.brand = S.type = 'All'; S.sort = 'recent'; closeSheet(); };
+    $('#fReset').onclick = () => { S.brand = S.type = S.loc = 'All'; S.sort = 'recent'; closeSheet(); };
   }, { action: '<button class="textbtn" id="fReset">' + t('Reset') + '</button>', fit: true });
 }
 function cardHTML(it) {
@@ -250,7 +251,7 @@ function cardHTML(it) {
   const badge = it.status && it.status !== 'Owned' && S.status === 'All' ? `<span class="badge ${esc(it.status)}">${esc(show(it, 'status'))}</span>` : '';
   const sub = [show(it, 'color') || valueIn(itemLang(it), 'color', (it.tries || []).map(x => x.color).filter(Boolean).pop()), it.brand].filter(Boolean).join(', ');
   return `<button class="item" data-id="${esc(it.id)}"><span class="ph">${pid ? `<img data-pid="${esc(pid)}" alt="">` : `<span class="nophoto">${HANGER}</span>`}${badge}${sticker(size)}</span>
-    <span class="nm">${esc(show(it, 'name') || t('Untitled'))}</span><span class="sub">${esc(sub)}</span></button>`;
+    <span class="nm">${esc(show(it, 'name') || t('Untitled'))}</span><span class="sub">${esc(sub)}</span>${cardLocHTML(it)}</button>`;
 }
 // Items matched to a product come first, the rest under their own heading. With only one kind, there is nothing to separate.
 function gridHTML(list) {
@@ -368,6 +369,7 @@ function summaryHTML(it) {
   return `<div class="summary known">${pid ? `<img data-pid="${esc(pid)}" alt="">` : ''}
     <div><div class="t">${esc(show(it, 'name'))}</div>
     <div class="muted small-text">${esc([show(it, 'status'), it.brand, it.productNo].filter(Boolean).join(', '))}</div>
+    ${cardLocHTML(it)}
     ${it.size ? `<div class="past">${sticker(it.size)} ${esc([matchFor(it, it.size, placeOf(it)), show(it, 'color')].filter(Boolean).join(', '))}</div>` : ''}
     ${it.comment ? `<div class="past">${esc(showNote(it.comment))}</div>` : ''}${past}${notes}</div></div>`;
 }
@@ -377,13 +379,14 @@ function showItem(id) {
   const cover = coverId(it); const pids = [cover, ...allPhotoIds(it).filter(p => p !== cover)].filter(Boolean);
   const m = Object.entries(it.measurements || {}).filter(([, v]) => v);
   const lang = itemLang(it), place = placeOf(it), label = k => tIn(lang, k);
-  const kv = [[place === 'TW' ? 'Size in the US' : 'Size in Taiwan', matchFor(it, it.size, place)], ['Brand', it.brand], ['Color', show(it, 'color')], ['Price', money(it.price, place)], ['Type', show(it, 'type')], ['Tried / bought in', label(PLACES[place])], ['Where', show(it, 'location')],
+  const kv = [[place === 'TW' ? 'Size in the US' : 'Size in Taiwan', matchFor(it, it.size, place)], ['Brand', it.brand], ['Color', show(it, 'color')], ['Price', money(it.price, place)], ['Type', show(it, 'type')], ['Tried / bought in', label(PLACES[place])],
     ['Material', show(it, 'material')], ['Gender', show(it, 'gender')], ['Date', dateText(it.date)], ['Product no.', it.productNo], ['Also sold as', otherNumbers(it).join(', ')], ['US fit', label(fitNote(it))], ['Tag codes', (it.barcodes || []).join('\n')]].filter(([, v]) => v);
   const tries = (it.tries || []).slice().sort(newestFirst);
   const uniqlo = /uniqlo/i.test(it.brand || ''), twins = sameModelItems(it);
   openSheet(show(it, 'cat') || t('Item'), `
     ${pids.length ? `<div class="gallery" data-of="${esc(it.id)}">${pids.map(p => photoBtn(p, 'full')).join('')}</div>` : ''}
     <div class="itemhead"><h2>${esc(show(it, 'name') || t('Untitled'))}</h2>${sticker(it.size || triedSizes(it).join(' / '), true)}</div>
+    ${locRowHTML(it)}
     ${it.comment ? `<div class="quote">${esc(showNote(it.comment))}</div>` : ''}
     ${segHTML('aStatus', STATUSES, it.status)}
     <div class="btnrow even"><button class="btn" id="aTry">${t('Log try-on')}</button><button class="btn ghost" id="aNote">${t('Add note')}</button></div>
@@ -403,8 +406,9 @@ function showItem(id) {
     </div>
     <button class="btn small danger wide" id="aDel">${t('Delete item')}</button>
   `, () => {
-    bindSeg('aStatus', async v => { it.status = v; await saveItem(it); toast(t('Moved to {status}', { status: t(v) })); });
+    bindSeg('aStatus', async v => { it.status = v; $('#aLoc').classList.toggle('hidden', !wantsLoc(it)); await saveItem(it); toast(t('Moved to {status}', { status: t(v) })); });
     $$('#aTwins .result').forEach(r => r.onclick = () => showItem(r.dataset.id));
+    $('#aLoc').onclick = () => locSheet(it);
     $('#aNote').onclick = () => noteForm(it);
     if ($('#aMatch')) $('#aMatch').onsubmit = async e => { e.preventDefault();
       const v = $('#aMatchIn').value.trim(), link = /^www\./i.test(v) ? 'https://' + v : v; if (!v) return;
@@ -511,26 +515,26 @@ function itemForm(it = null, preset = {}, draft = null) {
     <div class="two">${val('iSize', 'Size', it.size)}${val('iColor', 'Color', it.color)}
     ${val('iBrand', 'Brand', it.brand, 'list="brands"')}${val('iPrice', 'Price', it.price, 'placeholder="NT$790 / $49.90"')}</div>
     <div class="muted sizehint" id="iMatch" aria-live="polite"></div>
+    ${val('iLoc', 'Where it is now', it.location, `list="locs" autocomplete="off" placeholder="${t('Home, suitcase, storage…')}"`)}
     <label for="iCom">${t('Comment')}</label><textarea id="iCom">${esc(it.comment || '')}</textarea>
     ${isNew ? '' : `<span class="lbl">${t('Photos')}</span><div class="thumbs" id="ithumbs"></div><button type="button" class="btn ghost small" id="iPh">${t('Add photos')}</button>
     <span class="lbl">${t('Label')}</span><div id="iLabels"></div><button type="button" class="btn ghost small" id="iLabel">${t('Photograph label')}</button>`}
     <details ${isNew && !draft ? '' : 'open'}><summary>${t('More details')}</summary>
     ${val('iName2', 'Name in the other language', draft?.name2 || otherName(it.name || ''), `placeholder="${t('中文名稱 or English name')}"`)}
     ${val('iSize2', 'Size on the label for the other place', otherLabel(), `placeholder="${t('Only if the label prints both')}"`)}
-    <div class="two">${val('iType', 'Type', it.type, 'list="types"')}${val('iLoc', 'Where', it.location, `placeholder="${t('Home / US')}"`)}
-    ${val('iPn', 'Product no.', it.productNo)}${val('iDate', 'Date', it.date, 'type="date"')}</div>
+    <div class="two">${val('iType', 'Type', it.type, 'list="types"')}${val('iPn', 'Product no.', it.productNo)}${val('iDate', 'Date', it.date, 'type="date"')}</div>
     ${val('iMat', 'Material', it.material)}
     <div class="unithead"><label for="iMeas" id="iMeasL">${measLabel()}</label>${unitButton()}</div><textarea id="iMeas" placeholder="${measHint()}">${esc(meas.text())}</textarea>
     ${val('iNos', 'Other product numbers, separated by commas', (it.otherNos || []).join(', '))}
     ${val('iBc', 'Tag codes, separated by commas', (it.barcodes || []).join(', '))}
     ${val('iUrl', 'Link', it.url)}</details>
     <button class="btn wide save">${t('Save item')}</button>
-    ${list('brands', 'brand')}${list('types', 'type')}</form>`, () => {
+    ${list('brands', 'brand')}${list('types', 'type')}<datalist id="locs">${locList().map(e => `<option value="${esc(e.name)}">`).join('')}</datalist></form>`, () => {
     const read = () => {
       return { name: $('#iName').value.trim(), cat, status, brand: $('#iBrand').value.trim(), productNo: $('#iPn').value.trim(),
-        size: $('#iSize').value.trim(), color: $('#iColor').value.trim(), price: $('#iPrice').value.trim(), location: $('#iLoc').value.trim(), type: $('#iType').value.trim(),
+        size: $('#iSize').value.trim(), color: $('#iColor').value.trim(), price: $('#iPrice').value.trim(), location: knownLoc($('#iLoc').value), type: $('#iType').value.trim(),
         date: $('#iDate').value, material: $('#iMat').value.trim(), comment: $('#iCom').value.trim(), measurements: meas.read($('#iMeas').value), url: $('#iUrl').value.trim(),
-        otherNos: $('#iNos').value.split(/[,，、]/).map(s => s.trim()).filter(Boolean), labelSizes: labelsNow(), barcodes: $('#iBc').value.split(',').map(s => s.trim()).filter(Boolean), photoIds: [...pids, ...oldPids], ...(isNew || place !== place0 ? { place } : {}) };
+        otherNos: $('#iNos').value.split(/[,，、]/).map(s => s.trim()).filter(Boolean), labelSizes: labelsNow(), barcodes: $('#iBc').value.split(',').map(s => s.trim()).filter(Boolean), photoIds: [...pids, ...oldPids], ...(isNew || place !== place0 || locKey($('#iLoc').value) !== locKey(it.location) ? { place } : {}) };
     };
     sheetOpts.onUnit = () => { const m = $('#iMeas'); m.value = meas.switched(m.value); m.placeholder = measHint(); $('#iMeasL').textContent = measLabel(); };
     const keepDraft = () => { if (!draft || !S.labels.includes(draft)) return; draft.fields = { ...draft.fields, ...read() }; draft.name2 = $('#iName2').value.trim(); return saveLabels(); };

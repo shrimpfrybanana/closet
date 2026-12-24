@@ -225,3 +225,14 @@ form.matchbox label{margin:0 0 2px}
 .matchrow{display:flex;gap:8px;margin-top:10px}
 form.f .matchrow input{flex:1;width:auto}
 #aMatchMsg:not(:empty){margin-top:8px}
+
+/* ---------- where a piece is now ---------- */
+.sub.loc{display:flex;align-items:center;gap:3px;color:var(--ink)}
+.sub.loc svg{width:14px;height:14px;color:var(--muted)}
+.sub.loc span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.locrow{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:12px 0 0;padding:8px 12px;border:0;border-radius:12px;background:var(--panel);text-align:left;touch-action:manipulation;cursor:pointer}
+.locrow>svg,.locrow .do{color:var(--accent)}
+.locrow>span:not(.do){flex:1;min-width:0}
+.locrow b{display:block;font-weight:600}
+.locrow .do{font-weight:600}
+.places .chip{padding:8px 12px;white-space:normal;max-width:100%;text-align:left}
