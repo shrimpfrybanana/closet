@@ -372,7 +372,7 @@ function showItem(id) {
     <div class="btnrow even"><button class="btn" id="aTry">${t('Log try-on')}</button><button class="btn ghost" id="aNote">${t('Add note')}</button></div>
     ${tries.length ? `<h3>${label('Try-ons')}</h3>` + tries.map(x => tryHTML(it, x, true)).join('') : ''}
     ${(it.notes || []).length ? `<h3>${label('Notes')}</h3>` + it.notes.slice().sort(newestFirst).map(n => `<div class="try"><div class="muted small-text">${esc(dateText(n.date))}</div><div class="note">${esc(showNote(n.text))}</div></div>`).join('') : ''}
-    ${m.length ? `<h3>${label('Measurements')}</h3><div class="measures">${m.map(([k, v]) => `<div class="${String(v).length > 9 ? 'long' : ''}"><b>${esc(v)}</b><span>${esc(valueIn(lang, 'measure', k))}</span></div>`).join('')}</div>` : ''}
+    ${m.length ? `<div class="unithead"><h3>${label('Measurements')}</h3>${unitButton()}</div><div class="measures">${m.map(([k, v]) => `<div class="${String(v).length > 9 ? 'long' : /[-–~]/.test(v) ? 'range' : ''}"><b>${cmHTML(v)}</b><span>${esc(valueIn(lang, 'measure', k))}</span></div>`).join('')}</div>` : ''}
     ${kv.length ? `<h3>${label('Details')}</h3><dl class="kv">${kv.map(([k, v]) => `<dt>${esc(label(k))}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}
     <div class="btnrow">
       <button class="btn small ghost" id="aPhoto">${t('Add photos')}</button>
@@ -462,7 +462,7 @@ function tryForm(it, code = '') {
 // draft: a photographed label waiting to become this item (label.js). It is saved while typing.
 function itemForm(it = null, preset = {}, draft = null) {
   const isNew = !it; it = it || { id: 'i' + uid(), created: new Date().toISOString(), status: 'Owned', cat: 'Tops', ...preset };
-  const mText = Object.entries(it.measurements || {}).map(([k, v]) => `${k}: ${String(v).replace(/\n/g, ' ')}`).join('\n');
+  const meas = measureLines(it.measurements || {}), measLabel = () => t(Units.unit === 'in' ? 'Measurements in inches, one per line' : 'Measurements in cm, one per line'), measHint = () => '身長: ' + cmText('64');
   const oldPids = isNew ? [] : it.photoIds || [], pids = isNew ? [...(it.photoIds || [])] : [], labelIds = [...(draft ? draft.photoIds : it.labelPhotoIds || [])];
   const place0 = isNew ? it.place || herePlace() : placeOf(it); let cat = it.cat, status = it.status, place = place0;
   // For labels that print both sizes. Other regions already recorded in labelSizes are kept.
@@ -492,20 +492,18 @@ function itemForm(it = null, preset = {}, draft = null) {
     <div class="two">${val('iType', 'Type', it.type, 'list="types"')}${val('iLoc', 'Where', it.location, `placeholder="${t('Home / US')}"`)}
     ${val('iPn', 'Product no.', it.productNo)}${val('iDate', 'Date', it.date, 'type="date"')}</div>
     ${val('iMat', 'Material', it.material)}
-    <label for="iMeas">${t('Measurements, one per line')}</label><textarea id="iMeas" placeholder="身長: 64">${esc(mText)}</textarea>
+    <div class="unithead"><label for="iMeas" id="iMeasL">${measLabel()}</label>${unitButton()}</div><textarea id="iMeas" placeholder="${measHint()}">${esc(meas.text())}</textarea>
     ${val('iBc', 'Tag codes, separated by commas', (it.barcodes || []).join(', '))}
     ${val('iUrl', 'Link', it.url)}</details>
     <button class="btn wide save">${t('Save item')}</button>
     ${list('brands', 'brand')}${list('types', 'type')}</form>`, () => {
     const read = () => {
-      // An untouched measurements box keeps the stored values, so multi-line ones aren't flattened.
-      let meas = it.measurements || {};
-      if ($('#iMeas').value !== mText) { meas = {}; $('#iMeas').value.split('\n').forEach(l => { const i = l.search(/[:：]/); if (i > 0) meas[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }); }
       return { name: $('#iName').value.trim(), cat, status, brand: $('#iBrand').value.trim(), productNo: $('#iPn').value.trim(),
         size: $('#iSize').value.trim(), color: $('#iColor').value.trim(), price: $('#iPrice').value.trim(), location: $('#iLoc').value.trim(), type: $('#iType').value.trim(),
-        date: $('#iDate').value, material: $('#iMat').value.trim(), comment: $('#iCom').value.trim(), measurements: meas, url: $('#iUrl').value.trim(),
+        date: $('#iDate').value, material: $('#iMat').value.trim(), comment: $('#iCom').value.trim(), measurements: meas.read($('#iMeas').value), url: $('#iUrl').value.trim(),
         labelSizes: labelsNow(), barcodes: $('#iBc').value.split(',').map(s => s.trim()).filter(Boolean), photoIds: [...pids, ...oldPids], ...(isNew || place !== place0 ? { place } : {}) };
     };
+    sheetOpts.onUnit = () => { const m = $('#iMeas'); m.value = meas.switched(m.value); m.placeholder = measHint(); $('#iMeasL').textContent = measLabel(); };
     const keepDraft = () => { if (!draft || !S.labels.includes(draft)) return; draft.fields = { ...draft.fields, ...read() }; draft.name2 = $('#iName2').value.trim(); return saveLabels(); };
     const showMatch = () => { $('#iMatch').textContent = matchFor({ ...it, ...read() }, $('#iSize').value, place, uiLang()); };
     const changed = () => { sheetOpts.dirty = true; showMatch(); keepDraft(); };
@@ -695,6 +693,7 @@ async function boot() {
   $('#viewerClose').onclick = closeViewer;
   document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('#viewer').classList.contains('hidden')) closeViewer(); else if (!$('#sheet').classList.contains('hidden')) leaveSheet(true); });
   $('#langBtn').onclick = () => switchLang(Lang.mode === 'zh' ? 'place' : 'zh');
+  document.addEventListener('unitchange', () => sheetOpts.onUnit?.());
   applyStatic();
   setTab('closet');
   readPending(); window.addEventListener('online', readPending);
