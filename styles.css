@@ -265,3 +265,54 @@ form.f .matchrow input{flex:1;width:auto}
 .review .btn.ghost{background:var(--bg)}
 .hint .btn{margin-top:8px}
 .hint p{margin:0}
+
+/* ---------- colors and sizes marked on a product page ---------- */
+.charthint{margin:0}
+.chartwrap{overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+.chartwrap::-webkit-scrollbar{display:none}
+.chart{border-collapse:separate;border-spacing:3px;margin:0 -3px;width:calc(100% + 6px)}
+.chart th,.chart td{padding:0;height:44px;min-width:40px;font-weight:400}
+.chart tr:first-child>*{height:auto;vertical-align:bottom}
+.chart th[scope=row]{width:96px;min-width:96px}
+.cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;height:100%;min-height:44px;border:0;border-radius:8px;padding:2px;background:var(--panel);touch-action:manipulation;cursor:pointer}
+.cell.head{background:none;font-size:14px;font-weight:650;line-height:1.2}
+.cell.has{background:var(--accent-soft)}
+th[scope=row] .cell{flex-direction:row;justify-content:space-between;text-align:left;font-size:13px;font-weight:550;padding:4px 6px 4px 0}
+th[scope=row] .cell.has{padding-left:6px}
+.cell[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
+th[scope=row] .cell[aria-pressed=true]{padding-left:6px}
+.mks{display:flex;flex-wrap:wrap;justify-content:center;max-width:36px;flex:none}
+.mk{display:inline-flex}
+.mk svg{width:17px;height:17px;stroke-width:2.2}
+.mk.tried svg{transform:scale(.75)}
+.mk.nofit{color:var(--recycled)} .mk.owned,.mk.fits{color:var(--accent)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:4px}
+.markbox{margin:10px 0 0}
+.markbox .t{font-weight:700}
+.markbox .chip{background:var(--bg)}
+.markbox .chip.on{background:var(--accent)}
+.markbox .danger{color:var(--recycled)}
+
+/* ---------- one size and color with its comment and photos ---------- */
+.combo{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px}
+.combohead{display:flex;align-items:flex-start;gap:10px}
+.combohead>span:not(.sticker),.combohead>b{flex:1;min-width:0}
+.combohead>span>b,.combohead>span>.muted{display:block}
+.combohead .sticker{flex:none;max-width:45%}
+.combohead .textbtn{flex:none;margin:-8px -6px -8px 0;min-height:44px}
+.combo .strip{margin:10px -12px 0;padding:0 12px}
+.combo .summary{margin:10px 0 0}
+.combo .summary .btn{margin-top:10px}
+.strip figure{margin:0;width:108px;flex:none;position:relative}
+.strip figcaption{font-size:13px;line-height:1.3;margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere}
+form.f .strip figure{width:132px}
+form.f .strip figure .photo{width:132px;height:176px}
+form.f .strip figure select{margin-top:6px;padding:6px 26px 6px 8px;min-height:44px;background-position:right 9px center}
+.guess{position:absolute;top:6px;left:6px;background:var(--warn);color:var(--ink);font-size:12px;font-weight:600;border-radius:6px;padding:2px 6px}
+.tagged{position:relative;flex:none;scroll-snap-align:start}
+.tagged .sticker{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px)}
+.about{margin-bottom:2px}
+.viewerinfo{padding:10px 16px 14px;max-height:30vh;overflow-y:auto}
+.viewerinfo:empty{display:none}
+.viewerinfo .note{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}
