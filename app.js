@@ -97,12 +97,17 @@ async function addPhotos(files, caption = '') {
   }
   return ids;
 }
-function pickPhotos(multiple = true) {
+// iOS only fires `change` reliably on file inputs that are in the page, so attach before clicking.
+function pickFiles({ accept = '', multiple = false } = {}) {
   return new Promise(res => {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = multiple;
-    i.onchange = () => res([...i.files]); i.click();
+    const i = document.createElement('input'); i.type = 'file'; if (accept) i.accept = accept; i.multiple = multiple;
+    i.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.appendChild(i);
+    i.addEventListener('change', () => { const f = [...i.files]; i.remove(); res(f); }, { once: true });
+    i.click();
   });
 }
+function pickPhotos(multiple = true) { return pickFiles({ accept: 'image/*', multiple }); }
 
 /* ---------- helpers ---------- */
 function coverId(it) { return (it.photoIds || [])[0] || (it.tries || []).flatMap(t => t.photoIds || [])[0]; }
@@ -214,6 +219,7 @@ async function renderMore() {
       <div class="row"><span>Last backup</span><span class="muted">${lastBk ? new Date(lastBk).toLocaleDateString() : 'Never'}</span></div>
     </div>
     <div class="btnrow"><button class="btn" id="bkBtn">Back up closet</button><button class="btn ghost" id="impBtn">Import / restore file</button></div>
+    <div class="muted" id="impStatus" style="min-height:1.4em"></div>
     <p class="muted">Everything is stored only on this device. Back up regularly and keep the file in iCloud Drive or Files. Importing a file merges it into your closet; items with the same ID are replaced by the file's version.</p>
     <div class="btnrow"><button class="btn ghost" id="scanUq">Scan tag → open on Uniqlo</button></div>`;
   $('#bkBtn').onclick = exportBackup;
@@ -439,26 +445,32 @@ async function exportBackup() {
   await putOne('meta', { k: 'lastBackup', v: new Date().toISOString() }); renderMore();
 }
 async function importFile() {
-  const i = document.createElement('input'); i.type = 'file';
-  i.onchange = async () => {
-    const f = i.files[0]; if (!f) return;
-    try {
-      toast('Importing…');
-      const buf = await f.arrayBuffer();
-      if (new TextDecoder().decode(buf.slice(0, 8)) !== 'CLOSET01') throw new Error('Not a closet file');
-      const hl = new DataView(buf, 8, 4).getUint32(0);
-      const h = JSON.parse(new TextDecoder().decode(buf.slice(12, 12 + hl)));
-      const base = 12 + hl;
-      const ph = h.photos.map(p => ({ id: p.id, time: p.time, caption: p.caption,
+  const [f] = await pickFiles();
+  if (!f) return;
+  const step = m => { $('#impStatus') && ($('#impStatus').textContent = m); };
+  try {
+    step(`Reading ${f.name} (${(f.size / 1048576).toFixed(1)} MB)…`); toast('Importing…');
+    const buf = await f.arrayBuffer();
+    if (buf.byteLength < 12 || new TextDecoder().decode(buf.slice(0, 8)) !== 'CLOSET01') throw new Error(`"${f.name}" is not a closet file. Pick closet-import.closet.`);
+    const hl = new DataView(buf, 8, 4).getUint32(0);
+    const h = JSON.parse(new TextDecoder().decode(buf.slice(12, 12 + hl)));
+    const base = 12 + hl;
+    let n = 0;
+    for (let k = 0; k < h.photos.length; k += 25) {
+      const ph = h.photos.slice(k, k + 25).map(p => ({ id: p.id, time: p.time, caption: p.caption,
         full: new Blob([buf.slice(base + p.full[0], base + p.full[0] + p.full[1])], { type: 'image/jpeg' }),
         thumb: new Blob([buf.slice(base + p.thumb[0], base + p.thumb[0] + p.thumb[1])], { type: 'image/jpeg' }) }));
-      for (let k = 0; k < ph.length; k += 50) await putMany('photos', ph.slice(k, k + 50));
-      await putMany('items', h.items);
-      await loadAll(); urlCache.clear();
-      toast(`Imported ${h.items.length} items, ${ph.length} photos`); setTab('closet');
-    } catch (e) { alert('Import failed: ' + e.message); }
-  };
-  i.click();
+      await putMany('photos', ph); n += ph.length;
+      step(`Saving photos… ${n} of ${h.photos.length}`);
+    }
+    step('Saving items…');
+    await putMany('items', h.items);
+    await loadAll(); urlCache.clear();
+    step(''); toast(`Imported ${h.items.length} items, ${n} photos`); setTab('closet');
+  } catch (e) {
+    step('Import failed: ' + (e && e.message || e));
+    alert('Import failed: ' + (e && e.message || e));
+  }
 }
 
 /* ---------- boot ---------- */
