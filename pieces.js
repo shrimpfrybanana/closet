@@ -81,7 +81,7 @@ function guessHTML(it, total) {
 function drawPieces(it) {
   const box = $('#aPieces'), list = piecesOf(it), total = totalOf(list), guess = isGuess(it), owned = it.status === 'Owned';
   const rows = total > 1 || !!list[0].note;
-  box.innerHTML = rows ? `<div class="unithead"><h3>${t('Pieces')} <span class="muted">${total}</span></h3>${total > 1 ? `<button type="button" class="textbtn" id="pcMove">${t('Move all')}</button>` : ''}</div>
+  box.innerHTML = rows ? `<div class="unithead"><h3>${t('Pieces')} <span class="muted">${total}</span></h3>${total > 1 && it.status !== 'Returned' ? `<button type="button" class="textbtn" id="pcMove">${t('Move all')}</button>` : ''}</div>
       ${guess ? guessHTML(it, total) : ''}${list.map(pieceRowHTML).join('')}${owned ? `<button type="button" class="btn ghost wide pieceadd" id="pcAdd">${t('Add another one')}</button>` : ''}`
     : locRowHTML(it) + (owned ? `<button type="button" class="textbtn" id="pcAdd">${t('I have more than one')}</button>` : '');
   $$('[data-piece]', box).forEach(b => b.onclick = () => pieceSheet(it, +b.dataset.piece));
