@@ -257,3 +257,11 @@ form.f .matchrow input{flex:1;width:auto}
 .locrow b{display:block;font-weight:600}
 .locrow .do{font-weight:600}
 .places .chip{padding:8px 12px;white-space:normal;max-width:100%;text-align:left}
+
+/* ---------- photos to review ---------- */
+.review{margin-top:14px}
+.review .strip{margin:10px -12px 12px;padding:0 12px}
+.review .btnrow{margin:8px 0 0}
+.review .btn.ghost{background:var(--bg)}
+.hint .btn{margin-top:8px}
+.hint p{margin:0}

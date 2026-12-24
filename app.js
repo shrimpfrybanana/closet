@@ -39,7 +39,7 @@ function putMany(store, arr) {
 }
 
 /* ---------- state ---------- */
-const S = { items: [], byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', match: 'All', loc: 'All', q: '', showPrivate: false };
+const S = { items: [], byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', match: 'All', review: 'All', loc: 'All', q: '', showPrivate: false };
 const urlCache = new Map();
 async function photoURL(id, kind = 'thumb') {
   const key = id + ':' + kind;
@@ -204,6 +204,7 @@ function matches(it, skip = '') {
   return (skip === 'private' ? isPrivate(it) : !isHidden(it)) && (skip === 'cat' || S.cat === 'All' || it.cat === S.cat) &&
     (skip === 'status' || S.status === 'All' || it.status === S.status) &&
     (skip === 'match' || S.match === 'All' || !isMatched(it)) &&
+    (skip === 'review' || S.review === 'All' || needsReview(it)) &&
     (S.brand === 'All' || brandKey(it.brand) === S.brand) &&
     (skip === 'type' || S.type === 'All' || it.type === S.type) && matchesLoc(it) &&
     terms.every(t => it._s.includes(t));
@@ -222,13 +223,14 @@ function brandList() {
   return [...m.values()].map(e => ({ k: e.k, n: e.n, name: Object.entries(e.names).sort((a, b) => b[1] - a[1])[0][0] })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
 }
 const moreFilters = () => (S.brand !== 'All') + (S.type !== 'All') + (S.loc !== 'All') + (S.sort !== 'recent');
-function clearFilters() { S.cat = S.status = S.brand = S.type = S.match = S.loc = 'All'; S.sort = 'recent'; S.q = ''; $('#q').value = ''; }
+function clearFilters() { S.cat = S.status = S.brand = S.type = S.match = S.review = S.loc = 'All'; S.sort = 'recent'; S.q = ''; $('#q').value = ''; }
 function renderFilters() {
   const rows = ['.types', '.main'].map(c => ['#filters ' + c, $('#filters ' + c)?.scrollLeft || 0]);
   const pool = S.items.filter(it => matches(it, 'status')); const n = moreFilters();
   const loose = S.items.filter(it => matches(it, 'match') && !isMatched(it)).length, looseOn = S.match !== 'All';
   $('#filters').innerHTML = `<div class="cats">${['All', ...CATS].map(c => `<button data-g="cat" data-v="${c}" class="${S.cat === c ? 'on' : ''}" aria-pressed="${S.cat === c}">${esc(t(c))}</button>`).join('')}</div>${typeChipsHTML()}
     <div class="chips main"><button class="chip ${n ? 'on' : ''}" id="openFilters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg><span>${t('Filter')}</span>${n ? `<span class="n">${n}</span>` : ''}</button>
+    ${reviewChipHTML()}
     ${loose || looseOn ? `<button class="chip ${looseOn ? 'on' : ''}" data-g="match" data-v="no" aria-pressed="${looseOn}"><span>${t('Not matched')}</span><span class="n">${loose}</span></button>` : ''}
     ${STATUSES.map(s => `<button class="chip ${S.status === s ? 'on' : ''}" data-g="status" data-v="${s}" aria-pressed="${S.status === s}"><span>${esc(t(s))}</span><span class="n">${pool.filter(i => i.status === s).length}</span></button>`).join('')}</div>`;
   rows.forEach(([c, x]) => { if ($(c)) $(c).scrollLeft = x; });
@@ -260,6 +262,7 @@ function cardHTML(it) {
 // Items matched to a product come first, the rest under their own heading. With only one kind, there is nothing to separate.
 function gridHTML(list) {
   const grid = l => `<div class="grid">${cardsHTML(l)}</div>`;
+  if (S.review !== 'All') return reviewHintHTML() + grid(list);
   if (S.match !== 'All') return `<p class="muted small-text hint">${t('These have no product number or product link. Open one to add it.')}</p>` + grid(list);
   const yes = list.filter(isMatched), no = list.filter(it => !isMatched(it));
   if (!yes.length || !no.length) return grid(list);
@@ -392,6 +395,7 @@ function showItem(id) {
   openSheet(show(it, 'cat') || t('Item'), `
     ${pids.length ? `<div class="gallery" data-of="${esc(it.id)}">${pids.map(p => photoBtn(p, 'full')).join('')}</div>` : ''}
     <div class="itemhead"><h2>${esc(show(it, 'name') || t('Untitled'))}</h2>${sticker(it.size || triedSizes(it).join(' / '), true)}</div>
+    ${reviewHTML(it)}
     ${locRowHTML(it)}
     ${it.comment ? `<div class="quote">${esc(showNote(it.comment))}</div>` : ''}
     ${segHTML('aStatus', STATUSES, it.status)}
@@ -415,7 +419,7 @@ function showItem(id) {
   `, () => {
     bindSeg('aStatus', async v => { it.status = v; $('#aLoc').classList.toggle('hidden', !wantsLoc(it)); await saveItem(it); toast(t('Moved to {status}', { status: t(v) })); });
     $$('#aTwins .result').forEach(r => r.onclick = () => showItem(r.dataset.id));
-    bindPrivateSwitch(it);
+    bindPrivateSwitch(it); bindReviews(it);
     $('#aLoc').onclick = () => locSheet(it);
     $('#aNote').onclick = () => noteForm(it);
     if ($('#aMatch')) $('#aMatch').onsubmit = async e => { e.preventDefault();
@@ -500,7 +504,8 @@ function tryForm(it, code = '') {
   }, { form: true, back: () => showItem(it.id), action: saveAction('tf') });
 }
 // draft: a photographed label waiting to become this item (label.js). It is saved while typing.
-function itemForm(it = null, preset = {}, draft = null) {
+// saved: runs after a new item is saved, before it is shown.
+function itemForm(it = null, preset = {}, draft = null, saved = null) {
   const isNew = !it; it = it || { id: 'i' + uid(), created: new Date().toISOString(), status: 'Owned', cat: 'Tops', ...preset };
   const meas = measureLines(it.measurements || {}), measLabel = () => t(Units.unit === 'in' ? 'Measurements in inches, one per line' : 'Measurements in cm, one per line'), measHint = () => '身長: ' + cmText('64');
   const oldPids = isNew ? [] : it.photoIds || [], pids = isNew ? [...(it.photoIds || [])] : [], labelIds = [...(draft ? draft.photoIds : it.labelPhotoIds || [])];
@@ -598,7 +603,7 @@ function itemForm(it = null, preset = {}, draft = null) {
     $('#if').onsubmit = async e => { e.preventDefault();
       Object.assign(it, read()); if (labelIds.length) it.labelPhotoIds = labelIds;
       if ($('#iName2').value.trim() !== name2) { setOtherName(it, $('#iName2').value.trim()); await saveTranslations(); }
-      await saveItem(it); if (draft) await removeLabelDraft(draft); toast(t('Item saved')); showItem(it.id); };
+      await saveItem(it); if (draft) await removeLabelDraft(draft); await saved?.(); toast(t('Item saved')); showItem(it.id); };
   }, { form: true, back: isNew ? null : () => showItem(it.id), action: saveAction('if'), kept: () => !!draft });
 }
 

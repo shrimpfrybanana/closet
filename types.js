@@ -37,7 +37,9 @@ function typeOptionsHTML(cat, type) {
 }
 
 /* ---------- corrections from a file ----------
-   header.fixes: { set: [{ id, field, from, to }], photos: [{ photo, from: [item id, try-on id], to: [item id, try-on id] }] }
+   header.fixes: { set: [{ id, field, from, to }], photos: [{ photo, from: [item id, try-on id], to: [item id, try-on id] }],
+                   tries: [{ item, try }], review: [{ item, id, photos, why, to }] }
+   `tries` adds a try-on for moved photos to land in. `review` asks the user about photos (review.js).
    A value changes only while it is still the one that was checked, so anything edited since then stays as the user left it. */
 async function applyFixes(fixes) {
   const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? ''), changed = new Set();
@@ -46,12 +48,19 @@ async function applyFixes(fixes) {
     if (!x || same(x[field], to)) continue;
     if (same(x[field], from) || (field === 'type' && same(x.type, cleanType({ ...it, type: from })))) { x[field] = to; changed.add(it); }
   }
+  for (const { item, try: x } of fixes?.tries || []) {
+    const it = S.byId.get(item); if (!it || it.tries?.some(y => y.id === x.id)) continue;
+    it.tries = [...(it.tries || []), { ...x, photoIds: x.photoIds || [] }]; changed.add(it);
+  }
   for (const { photo, from, to } of fixes?.photos || []) {
     const find = ([id, tryId]) => S.byId.get(id)?.tries?.find(y => y.id === tryId), a = find(from), b = find(to);
     if (!a?.photoIds?.includes(photo) || !b) continue;
     a.photoIds = a.photoIds.filter(p => p !== photo);
     b.photoIds = [...new Set([...(b.photoIds || []), photo])];
     changed.add(S.byId.get(from[0])).add(S.byId.get(to[0]));
+  }
+  for (const { item, ...r } of fixes?.review || []) {
+    const it = S.byId.get(item); if (it && r.photos.some(p => allPhotoIds(it).includes(p)) && addReview(it, r)) changed.add(it);
   }
   // "updated" is left alone: a correction shouldn't move an item to the top of "Newest first".
   await putMany('items', [...changed].map(storedItem));
