@@ -37,13 +37,16 @@ function typeOptionsHTML(cat, type) {
 }
 
 /* ---------- corrections from a file ----------
-   header.fixes: { set: [{ id, field, from, to }], photos: [{ photo, from: [item id, try-on id], to: [item id, try-on id] }],
+   header.fixes: { items: [item], set: [{ id, field, from, to }], photos: [{ photo, from: [item id, try-on id], to: [item id, try-on id] }],
                    tries: [{ item, try }], review: [{ item, id, photos, why, to, products }], suggest: [{ item, id, why, products }] }
+   `items` adds items that aren't in the closet yet and leaves existing ones alone, unlike header.items, which replaces them.
    `tries` adds a try-on for moved photos to land in. `review` asks the user about photos,
    and `suggest` which product an unmatched item is (review.js).
    A value changes only while it is still the one that was checked, so anything edited since then stays as the user left it. */
 async function applyFixes(fixes) {
   const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? ''), changed = new Set();
+  const added = (fixes?.items || []).filter(it => !S.byId.has(it.id));
+  if (added.length) { await putMany('items', added); await loadAll(); added.forEach(it => changed.add(S.byId.get(it.id))); }
   for (const { id, field, tryId, from, to } of fixes?.set || []) {
     const it = S.byId.get(id), x = tryId ? it?.tries?.find(y => y.id === tryId) : it;
     if (!x || same(x[field], to)) continue;
