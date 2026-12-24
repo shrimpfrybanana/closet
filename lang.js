@@ -20,6 +20,14 @@ const ZH = {
   'By place shows each item in the language of where you tried or bought it: Chinese for Taiwan, English for the US.': '「依地點」會用試穿或購買地點的語言顯示每件衣物：台灣用中文，美國用英文。',
   'Taiwan': '台灣', 'US': '美國', 'Tried in': '試穿地點', 'Tried / bought in': '試穿／購買地點',
   '中文名稱 or English name': '中文名稱或英文名稱',
+  // Taiwan and US sizes
+  '(rough)': '（粗估）', 'Taiwan and US sizes': '台灣與美國尺寸', 'Size in the US': '美國尺寸', 'Size in Taiwan': '台灣尺寸', "Women's": '女裝', "Men's": '男裝', 'Waist': '腰圍', 'Hip': '臀圍',
+  'The same letter is about one size smaller in Taiwan than in the US.': '同樣的字母尺寸，台灣版大約比美國版小一號。',
+  'Checked brands': '已確認的品牌', "Uniqlo women's, body size in cm": 'Uniqlo 女裝，身體尺寸（公分）',
+  'Anything else is marked rough: it uses the same one-size step, but no comparison was found for that brand or cut.': '其他品牌會標示「粗估」：同樣以差一號計算，但找不到該品牌或版型的比較資料。',
+  'US hips run about 3 cm bigger even after the one-size step, and Taiwan tops can be shorter in the body and sleeves.': '換算一號後，美國版臀圍仍大約多 3 公分，台灣版上衣的衣長和袖長可能較短。',
+  'If a label prints both sizes, type the other one when you edit the item. It is used instead of this guide.': '如果標籤上印有兩種尺寸，編輯項目時填入另一個，就會優先使用標籤上的尺寸。',
+  'Size on the label for the other place': '標籤上另一地的尺寸', 'Only if the label prints both': '標籤印有兩種尺寸才填',
   // more
   'Items': '件數', 'Protected from cleanup': '防止系統清除', 'Yes': '是', 
   'Last backup': '上次備份', 'Never': '從未', 
