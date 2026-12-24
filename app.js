@@ -5,7 +5,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const today = () => localStamp(new Date().toISOString()).slice(0, 10);
-const STATUSES = ['Owned', 'Tried', 'Wishlist', 'Recycled'];
+const STATUSES = ['Owned', 'Tried', 'Wishlist', 'Recycled', 'Returned'];
 const CATS = ['Tops', 'Bottoms', 'Others'];
 const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 const FITS = ['Fits well', 'Too small', 'Too big', 'Too short', 'Too long'];
@@ -70,7 +70,7 @@ async function loadAll() {
   await loadLabels(); await loadModels(); await loadCharts(); await loadCaps(); await loadPhotoMarks();
 }
 function indexItem(it) {
-  it.type = cleanType(it);
+  it.type = cleanType(it); readReturned(it);
   const parts = [it.name, it.brand, it.productNo, it.color, it.size, it.type, it.material, it.comment, it.cat, it.status, it.location, it.gender,
     ...(it.barcodes || []), ...(it.otherNos || []), ...(it.pieces || []).flatMap(p => [p.location, p.note]), ...Object.entries(it.measurements || {}).flat(),
     ...(it.tries || []).flatMap(t => [t.size, t.color, t.note, t.barcode, t.date]),
@@ -83,6 +83,7 @@ const saveTranslations = () => putOne('meta', { k: 'tr', v: Lang.tr });
 // Without the fields that are only worked out for searching and sorting.
 function storedItem(it) { const { _s, _t, _p, ...clean } = it; return clean; }
 async function saveItem(it) {
+  keepReturned(it);
   it.updated = new Date().toISOString();
   await putOne('items', storedItem(it));
   indexItem(it);
@@ -387,7 +388,7 @@ function showItem(id) {
   const m = Object.entries(it.measurements || {}).filter(([, v]) => v);
   const lang = itemLang(it), place = placeOf(it), label = k => tIn(lang, k);
   const kv = [[place === 'TW' ? 'Size in the US' : 'Size in Taiwan', matchFor(it, it.size, place)], ['Brand', it.brand], ['Color', sizeText(show(it, 'color'))], ['Price', money(it.price, place)], ['Type', show(it, 'type')], ['Tried / bought in', label(PLACES[place])],
-    ['Material', show(it, 'material')], ['Gender', show(it, 'gender')], ['Date', dateText(it.date)], ['Product no.', it.productNo], ['Also sold as', otherNumbers(it).join(', ')], ['US fit', label(fitNote(it))], ['Tag codes', (it.barcodes || []).join('\n')]].filter(([, v]) => v);
+    ['Material', show(it, 'material')], ['Gender', show(it, 'gender')], ['Date', dateText(it.date)], ['Returned on', dateText(it.returnedOn)], ['Product no.', it.productNo], ['Also sold as', otherNumbers(it).join(', ')], ['US fit', label(fitNote(it))], ['Tag codes', (it.barcodes || []).join('\n')]].filter(([, v]) => v);
   const tries = (it.tries || []).slice().sort(newestFirst);
   const uniqlo = /uniqlo/i.test(it.brand || ''), twins = groupOf(it).filter(x => x.id !== it.id);
   openSheet(show(it, 'cat') || t('Item'), `
@@ -547,6 +548,7 @@ function itemForm(it = null, preset = {}, draft = null, saved = null) {
     <span class="lbl">${t('Tried / bought in')}</span>${placeSeg('iPlace', place)}
     <span class="lbl">${t('Category')}</span>${segHTML('iCat', CATS, cat)}
     <span class="lbl">${t('Status')}</span>${segHTML('iSt', STATUSES, status)}
+    <div id="iRetBox" class="${status === 'Returned' ? '' : 'hidden'}">${val('iRet', 'Returned on', it.returnedOn || today(), 'type="date"')}</div>
     ${hasPieces(it) ? `<p class="muted small-text">${t('Size, color and place are set on each piece, on the item page.')}</p>` : ''}
     <div class="two">${own(val('iSize', 'Size', it.size))}${own(val('iColor', 'Color', it.color))}
     ${val('iBrand', 'Brand', it.brand, 'list="brands"')}${val('iPrice', 'Price', it.price, 'placeholder="NT$790 / $49.90"')}</div>
@@ -567,7 +569,7 @@ function itemForm(it = null, preset = {}, draft = null, saved = null) {
     <button class="btn wide save">${t('Save item')}</button>
     ${list('brands', 'brand')}<datalist id="locs">${locList().map(e => `<option value="${esc(e.name)}">`).join('')}</datalist></form>`, () => {
     const read = () => {
-      return { name: $('#iName').value.trim(), cat, status, brand: $('#iBrand').value.trim(), productNo: $('#iPn').value.trim(),
+      return { name: $('#iName').value.trim(), cat, status, returnedOn: $('#iRet').value, brand: $('#iBrand').value.trim(), productNo: $('#iPn').value.trim(),
         size: $('#iSize').value.trim(), color: $('#iColor').value.trim(), price: $('#iPrice').value.trim(), location: knownLoc($('#iLoc').value), type: $('#iType').value,
         date: $('#iDate').value, material: $('#iMat').value.trim(), comment: $('#iCom').value.trim(), measurements: meas.read($('#iMeas').value), url: $('#iUrl').value.trim(),
         otherNos: $('#iNos').value.split(/[,，、]/).map(s => s.trim()).filter(Boolean), labelSizes: labelsNow(), barcodes: $('#iBc').value.split(',').map(s => s.trim()).filter(Boolean), photoIds: [...pids, ...oldPids], ...(isNew || place !== place0 || locKey($('#iLoc').value) !== locKey(it.location) ? { place } : {}) };
@@ -579,7 +581,7 @@ function itemForm(it = null, preset = {}, draft = null, saved = null) {
     $('#if').oninput = () => { showMatch(); keepDraft(); }; showMatch();
     // The label box is about the other place, so it changes along with the place.
     bindSeg('iPlace', v => { place = v; $('#iSize2').value = otherLabel(); changed(); });
-    bindSeg('iCat', v => { cat = v; $('#iType').innerHTML = typeOptionsHTML(cat, cat === it.cat ? it.type : ''); changed(); }); bindSeg('iSt', v => { status = v; changed(); });
+    bindSeg('iCat', v => { cat = v; $('#iType').innerHTML = typeOptionsHTML(cat, cat === it.cat ? it.type : ''); changed(); }); bindSeg('iSt', v => { status = v; $('#iRetBox').classList.toggle('hidden', v !== 'Returned'); changed(); });
     photoField('#iPh', '#ithumbs', pids, changed);
     const drawLabels = () => {
       $('#iLabels').innerHTML = labelStripHTML(labelIds) + '<div id="iRead" class="muted small-text" role="status"></div>';
