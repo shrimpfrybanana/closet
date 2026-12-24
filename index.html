@@ -24,10 +24,13 @@
       <h1 id="viewTitle">Closet</h1>
       <span id="countLabel" class="muted"></span>
       <button type="button" class="chip units" data-units aria-label="Switch between cm and inches" data-t-label="Switch between cm and inches"><span data-unit="cm">cm</span><span data-unit="in">in</span></button>
-      <button class="chip" id="langBtn" lang="zh-Hant">全中文</button>
+      <button class="chip" id="langBtn">Chinese</button>
     </div>
     <div class="searchrow" id="searchRow">
       <input id="q" type="search" placeholder="Name, color, size, code…" data-t-ph="Name, color, size, code…" aria-label="Search" data-t-label="Search" autocomplete="off" enterkeyhint="search">
+      <button class="iconbtn hidden" id="eyeBtn" aria-label="Show hidden items" data-t-label="Show hidden items" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg>
+      </button>
       <button class="iconbtn" id="scanFind" aria-label="Scan to find" data-t-label="Scan to find">
         <svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>
       </button>
@@ -75,8 +78,11 @@
 <script src="units.js"></script>
 <script src="types.js"></script>
 <script src="models.js"></script>
+<script src="groups.js"></script>
 <script src="sizes.js"></script>
 <script src="label.js"></script>
+<script src="private.js"></script>
+<script src="location.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
