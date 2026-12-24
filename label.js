@@ -6,7 +6,18 @@
 Object.assign(ZH, {
   'No tag? Photograph the label': '沒有吊牌？拍衣服上的標籤', 'Photograph label': '拍標籤',
   'Label': '標籤', 'Label saved. Finish now or later.': '已儲存標籤，可以現在或稍後完成。', 'Label added': '已加入標籤',
-  'Copy the brand, size, material and product number from the label. Tap a photo to enlarge it. Uniqlo labels show the 6-digit product number.': '請照著標籤填寫品牌、尺寸、材質和商品編號。點照片可以放大。Uniqlo 的標籤上有 6 位數商品編號。',
+  'Copy the brand, size, material and product number from the label. Tap a photo to enlarge it.': '請照著標籤填寫品牌、尺寸、材質和商品編號。點照片可以放大。',
+  'To have Claude read labels for you, add a key in More.': '想讓 Claude 自動讀標籤，請到「更多」加入金鑰。',
+  'Reading the label…': '讀取標籤中…', 'Filled in from the label. Check it against the photo before saving.': '已照標籤填好，儲存前請對照照片確認。',
+  "The label will be read when you're online.": '連上網路後會自動讀取標籤。', "Couldn't read this label. Type the details in, or try a closer photo.": '無法讀取這個標籤。請自行輸入，或拍近一點再試。',
+  'Claude is busy. Try again in a minute.': 'Claude 忙線中，請稍後再試。', 'Your Claude key was not accepted. Check it in More.': 'Claude 金鑰無效，請到「更多」檢查。',
+  'Claude says: {why}': 'Claude 回覆：{why}', 'Try again': '再試一次',
+  'Read labels with Claude': '用 Claude 讀標籤', 'Claude key': 'Claude 金鑰', 'On': '已開啟', 'Off': '未開啟', 'Saved key ending in {end}': '已儲存的金鑰，結尾為 {end}',
+  'Label photos you take are sent to Claude to be read, and each one costs a few cents or less. Nothing else in your closet is sent.': '你拍的標籤照片會傳給 Claude 讀取，每張約幾美分或更少。衣櫃裡的其他資料不會傳送。',
+  'The key stays on this phone and is left out of backups. Anyone who gets it can spend your credit, so set a low monthly limit.': '金鑰只存在這支手機，不會放進備份。任何人拿到金鑰都能花用你的額度，請設定較低的每月上限。',
+  'Get a key': '取得金鑰', 'Set a spend limit': '設定花費上限', 'Paste your key': '貼上金鑰', 'Save key': '儲存金鑰', 'Checking the key…': '檢查金鑰中…', 'Key saved. Labels will be read for you.': '已儲存金鑰，之後會自動讀取標籤。',
+  'Remove key': '移除金鑰', 'Remove the key from this phone?': '要從這支手機移除金鑰嗎？', 'Key removed': '已移除金鑰', "That isn't a Claude API key. It starts with sk-ant-api.": '這不是 Claude API 金鑰，開頭應為 sk-ant-api。',
+  "You're offline. Try again when you're connected.": '目前沒有網路，連線後再試。',
   'Labels to finish: {n}': '待完成的標籤：{n}', 'Labels to finish': '待完成的標籤', 'Not filled in yet': '尚未填寫', 'No labels waiting.': '沒有待完成的標籤。',
   'Discard': '捨棄', 'Discard this label and its photos?': '要捨棄這個標籤和照片嗎？', 'Add label to this item': '把標籤加到這件',
   "Couldn't save the photo: {why}": '無法儲存照片：{why}',
@@ -32,6 +43,7 @@ async function scanLabel() {
   const ids = await takeLabelPhotos(); if (!ids.length) return;
   const d = await newLabelDraft(ids);
   itemForm(null, {}, d); toast(t('Label saved. Finish now or later.'));
+  readDraft(d);
 }
 async function addLabelTo(it, d) {
   it.labelPhotoIds = [...new Set([...(it.labelPhotoIds || []), ...d.photoIds])];
@@ -63,5 +75,124 @@ function labelsSheet() {
       for (const p of [...d.photoIds, ...(d.fields.photoIds || [])]) await delOne('photos', p);
       labelsSheet();
     });
+  });
+}
+
+/* ---------- reading labels with Claude ----------
+   The key is typed in by the user and kept in meta 'aiKey'. It must never go into this code, which is public, or into a backup.
+   Called straight from the page because there is no server. Only label photos are sent. */
+const AI_MODEL = 'claude-opus-5-6';
+const getKey = async () => (await getOne('meta', 'aiKey'))?.v || '';
+const aiHeaders = key => ({ 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true' });
+
+const REGIONS = ['US', 'TW', 'JP', 'CN', 'KR', 'EU', 'UK'];
+const orNull = description => ({ anyOf: [{ type: 'string' }, { type: 'null' }], description });
+const LABEL_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['readable', 'brand', 'size', 'regionSizes', 'material', 'productNo', 'color'],
+  properties: {
+    readable: { type: 'boolean', description: 'false if the photos show no clothing label, or none of it can be read' },
+    brand: orNull('Brand name as the brand writes it in English'),
+    size: orNull('The main size, such as M or 27. Without a region prefix.'),
+    regionSizes: { type: 'array', description: 'Every size printed with a region or country, such as US M or JP L. Empty if none.',
+      items: { type: 'object', additionalProperties: false, required: ['region', 'size'], properties: { region: { type: 'string', enum: REGIONS }, size: { type: 'string' } } } },
+    material: orNull('Fabric in English, such as "60% Cotton, 40% Polyester". Name each part if there are several, such as "Body: 100% Cotton. Rib: 95% Cotton, 5% Spandex".'),
+    productNo: orNull('Product, style or item number. On Uniqlo and GU labels it is 6 digits, often after a 2 or 3 digit prefix, such as 329-485303; leave out anything after it. Not an RN or CA number, which identifies the company.'),
+    color: orNull('Color name or number, only if printed'),
+  },
+};
+const LABEL_PROMPT = 'These photos show the sewn-in labels of one piece of clothing. The text may be in English, Chinese, Japanese or another language. Copy only what is printed. Use null for anything that is missing, cut off or too blurred to be sure of, because a wrong value is worse than an empty one.';
+
+class LabelError extends Error { constructor(message, wait) { super(message); this.wait = wait; } } // wait: leave it to be read later
+const base64 = blob => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(f.result.split(',')[1]); f.onerror = () => rej(f.error); f.readAsDataURL(blob); });
+
+async function askClaude(key, photoIds) {
+  const images = [];
+  for (const id of photoIds) { const p = await getOne('photos', id); if (p) images.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await base64(p.full) } }); }
+  let r;
+  try {
+    r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: aiHeaders(key), signal: AbortSignal.timeout(120000),
+      body: JSON.stringify({ model: AI_MODEL, max_tokens: 8000, output_config: { effort: 'medium', format: { type: 'json_schema', schema: LABEL_SCHEMA } },
+        messages: [{ role: 'user', content: [...images, { type: 'text', text: LABEL_PROMPT }] }] }) });
+  } catch (_) { throw new LabelError(t("The label will be read when you're online."), true); }
+  const body = await r.json().catch(() => ({}));
+  if (r.status === 401) throw new LabelError(t('Your Claude key was not accepted. Check it in More.'), true);
+  if (r.status === 429 || r.status >= 500) throw new LabelError(t('Claude is busy. Try again in a minute.'), true);
+  // Other refusals, such as no credit left, are explained best by the service itself.
+  if (!r.ok) throw new LabelError(t('Claude says: {why}', { why: body.error?.message || r.status }), true);
+  const text = (body.content || []).filter(b => b.type === 'text').pop()?.text;
+  let x = null; if (body.stop_reason === 'end_turn') try { x = JSON.parse(text); } catch (_) {}
+  if (!x?.readable) throw new LabelError(t("Couldn't read this label. Type the details in, or try a closer photo."));
+  return x;
+}
+
+const LABEL_BOXES = { brand: '#iBrand', size: '#iSize', color: '#iColor', material: '#iMat', productNo: '#iPn' };
+function labelFields(x, place) {
+  const sizes = Object.fromEntries(x.regionSizes.map(s => [s.region, s.size.trim()]).filter(([, v]) => v));
+  let no = (x.productNo || '').trim();
+  if (/uniqlo|^gu$/i.test(x.brand || '')) no = (no.match(/(?:\d{2,3}-)?\d{6}(?!\d)/) || [''])[0];
+  return { brand: x.brand, size: sizes[place] || x.size, color: x.color, material: x.material, productNo: no, ...(Object.keys(sizes).length ? { labelSizes: sizes } : {}) };
+}
+
+const reading = new Set(), readErrors = new Map(); let watching = null;
+// Reads a draft's photos and fills in its empty fields. Reads again if photos were added meanwhile.
+async function readDraft(d) {
+  if (reading.has(d)) return true;
+  const key = await getKey(); if (!key) return false;
+  reading.add(d); readErrors.delete(d); showReading(d);
+  try {
+    let n;
+    do {
+      n = d.photoIds.length;
+      const got = labelFields(await askClaude(key, d.photoIds), d.fields.place || herePlace());
+      for (const [k, v] of Object.entries(got)) if (v && !Object.keys(d.fields[k] || {}).length) d.fields[k] = v;
+    } while (d.photoIds.length !== n);
+    d.read = 'done';
+  } catch (e) { readErrors.set(d, e.message); if (!e.wait) d.read = 'failed'; }
+  reading.delete(d);
+  if (S.labels.includes(d)) await saveLabels();
+  showReading(d);
+  return d.read === 'done' || d.read === 'failed';
+}
+// Labels photographed offline or before a key was added. Stops at the first problem, so a bad key or empty balance isn't tried over and over.
+async function readPending() {
+  if (!navigator.onLine) return;
+  for (const d of S.labels.filter(d => !d.read)) if (!await readDraft(d)) return;
+}
+
+function watchReading(d, form, fill) { watching = { d, form, fill }; showReading(d); }
+async function showReading(d) {
+  const w = watching; if (!w || w.d !== d || $('#if') !== w.form) return;
+  const hasKey = !!await getKey(); if ($('#if') !== w.form) return;
+  if (d.read === 'done' && !reading.has(d)) w.fill();
+  const err = readErrors.get(d) || (d.read === 'failed' ? t("Couldn't read this label. Type the details in, or try a closer photo.") : '');
+  const typeIt = t('Copy the brand, size, material and product number from the label. Tap a photo to enlarge it.');
+  $('#iRead').innerHTML = reading.has(d) ? t('Reading the label…') : d.read === 'done' ? t('Filled in from the label. Check it against the photo before saving.')
+    : !hasKey ? `${typeIt} ${t('To have Claude read labels for you, add a key in More.')}`
+    : `<p>${esc(err || t("The label will be read when you're online."))}</p><button type="button" class="btn ghost small" id="iRetry">${t('Try again')}</button>`;
+  if ($('#iRetry')) $('#iRetry').onclick = () => { delete d.read; readDraft(d); };
+}
+
+/* ---------- the key ---------- */
+const keyRowHTML = async () => `<h3>${t('Read labels with Claude')}</h3>
+    <div class="rows"><button class="row" id="keyRow"><span>${t('Claude key')}</span><span class="muted">${await getKey() ? t('On') : t('Off')}</span></button></div>`;
+async function keySheet() {
+  const key = await getKey();
+  const link = (url, text) => `<a class="btn ghost" href="${url}" target="_blank" rel="noopener">${t(text)}</a>`;
+  openSheet(t('Read labels with Claude'), `<p>${t('Label photos you take are sent to Claude to be read, and each one costs a few cents or less. Nothing else in your closet is sent.')}</p>
+    <p>${t('The key stays on this phone and is left out of backups. Anyone who gets it can spend your credit, so set a low monthly limit.')}</p>
+    <div class="btnrow even">${link('https://platform.claude.com/keys/api-keys', 'Get a key')}${link('https://platform.claude.com/spending/spend-limits', 'Set a spend limit')}</div>
+    ${key ? `<div class="summary">${t('Saved key ending in {end}', { end: esc(key.slice(-4)) })}</div>` : ''}
+    <form class="f" id="kf"><label for="kIn">${t('Paste your key')}</label><input id="kIn" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-api…">
+    <div class="muted small-text" id="kMsg" role="status"></div><button class="btn wide save">${t('Save key')}</button></form>
+    ${key ? `<button class="btn danger wide" id="kDel">${t('Remove key')}</button>` : ''}`, () => {
+    const say = m => { if ($('#kMsg')) $('#kMsg').textContent = m; };
+    $('#kf').onsubmit = async e => { e.preventDefault();
+      const v = $('#kIn').value.trim(); if (!/^sk-ant-api\S+$/.test(v)) return say(t("That isn't a Claude API key. It starts with sk-ant-api."));
+      say(t('Checking the key…'));
+      let r; try { r = await fetch('https://api.anthropic.com/v1/models/' + AI_MODEL, { headers: aiHeaders(v) }); } catch (_) { return say(t("You're offline. Try again when you're connected.")); }
+      if (r.status === 401) return say(t('Your Claude key was not accepted. Check it in More.'));
+      if (!r.ok) return say(t('Claude says: {why}', { why: (await r.json().catch(() => ({}))).error?.message || r.status }));
+      await putOne('meta', { k: 'aiKey', v }); closeSheet(); toast(t('Key saved. Labels will be read for you.')); readPending(); };
+    if (key) $('#kDel').onclick = async () => { if (!confirm(t('Remove the key from this phone?'))) return; await delOne('meta', 'aiKey'); closeSheet(); toast(t('Key removed')); };
   });
 }

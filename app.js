@@ -295,6 +295,7 @@ async function renderMore() {
     <h3>${t('Language')}</h3>
     <div class="seg" id="langRow" role="group">${[['place', 'By place'], ['zh', 'All Chinese']].map(([m, l]) => `<button class="${Lang.mode === m ? 'on' : ''}" data-lang="${m}" aria-pressed="${Lang.mode === m}">${t(l)}</button>`).join('')}</div>
     <p class="muted small-text">${t('By place shows each item in the language of where you tried or bought it: Chinese for Taiwan, English for the US.')}</p>
+    ${await keyRowHTML()}
     <h3>${t('In the store')}</h3>
     <div class="rows"><button class="row" id="sizeBtn"><span>${t('Taiwan and US sizes')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="row" id="scanUq"><span>${t('Scan a tag to open it on Uniqlo')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
     <h3>${t('Storage')}</h3>
@@ -307,6 +308,7 @@ async function renderMore() {
   $('#bkBtn').onclick = exportBackup;
   $('#impBtn').onclick = importFile;
   $$('#langRow [data-lang]').forEach(b => b.onclick = () => switchLang(b.dataset.lang));
+  $('#keyRow').onclick = keySheet;
   $('#scanUq').onclick = () => scan(t('Scan to open on Uniqlo'), code => {
     const m = findByCode(code); const it = m[0];
     if (it && it.productNo) location.href = brandURL(it);
@@ -513,10 +515,18 @@ function itemForm(it = null, preset = {}, draft = null) {
     bindSeg('iCat', v => { cat = v; changed(); }); bindSeg('iSt', v => { status = v; changed(); });
     photoField('#iPh', '#ithumbs', pids, changed);
     const drawLabels = () => {
-      $('#iLabels').innerHTML = labelStripHTML(labelIds) + (draft ? `<p class="muted small-text">${t('Copy the brand, size, material and product number from the label. Tap a photo to enlarge it. Uniqlo labels show the 6-digit product number.')}</p>` : '');
+      $('#iLabels').innerHTML = labelStripHTML(labelIds) + '<div id="iRead" class="muted small-text" role="status"></div>';
       bindLabelStrip($('#iLabels'), labelIds);
       if (draft) { $('#if details').open = true; $('#sheetBack').textContent = t('Close'); }
     };
+    // What was read from the label goes only into boxes that are still empty.
+    const watchLabel = d => watchReading(d, $('#if'), () => {
+      let filled = false;
+      for (const [k, id] of Object.entries(LABEL_BOXES)) { const box = $(id), v = d.fields[k]; if (v && !box.value.trim()) { box.value = v; filled = true; } }
+      if (d.fields.labelSizes) it.labelSizes = { ...d.fields.labelSizes, ...it.labelSizes };
+      if (!$('#iSize2').value) $('#iSize2').value = otherLabel();
+      if (filled) { changed(); if (isNew) showExisting(sameProduct($('#iPn').value)); }
+    });
     drawLabels();
     const sameProduct = no => { const d = digitsOf(no); return d.length < 6 ? [] : S.items.filter(x => x.id !== it.id && digitsOf(x.productNo).slice(-6) === d.slice(-6)); };
     const showExisting = (ex, none = '') => {
@@ -530,8 +540,11 @@ function itemForm(it = null, preset = {}, draft = null) {
       if (isNew && !draft) draft = await newLabelDraft(labelIds); else if (draft) draft.photoIds = labelIds;
       if (!$('#if')) return saveLabels();
       changed(); drawLabels(); if (isNew) showExisting(sameProduct($('#iPn').value));
+      const d = draft || { photoIds: labelIds, fields: read() };
+      delete d.read; watchLabel(d); readDraft(d);
     };
     $('#iLabel').onclick = addLabel;
+    if (draft) watchLabel(draft);
     if (isNew) {
       $('#iPn').onchange = () => showExisting(sameProduct($('#iPn').value));
       if (draft) showExisting(sameProduct(it.productNo));
@@ -684,6 +697,7 @@ async function boot() {
   $('#langBtn').onclick = () => switchLang(Lang.mode === 'zh' ? 'place' : 'zh');
   applyStatic();
   setTab('closet');
+  readPending(); window.addEventListener('online', readPending);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 boot();
