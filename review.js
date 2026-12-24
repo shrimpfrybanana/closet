@@ -1,18 +1,21 @@
-/* Photos that may be filed under the wrong item, waiting for the user to look at them.
-   item.reviews = [{ id, photos: [photo id], why, to }] comes from a corrections file (see applyFixes in types.js); `to` is an item id to suggest.
+/* Questions about an item, waiting for the user: photos that may be filed under the wrong item, and products an unmatched item may be.
+   item.reviews = [{ id, photos: [photo id], why, to, products: [{ name, brand, productNo, color, cat, type, url, rename }] }] comes from a
+   corrections file (see applyFixes in types.js). `to` is an item id to suggest. Without `photos` the question is which product the item is.
    item.reviewed = [review id] keeps the ones already answered, so importing the same file again doesn't ask again. */
 'use strict';
 
-// Only photos still on the item count, so moving or deleting them settles the question.
+// Moving or deleting the photos settles a question about them, and so does matching the item for one about its product.
 function reviewsOf(it) {
   if (!it.reviews?.length) return [];
   const has = new Set(allPhotoIds(it));
-  return it.reviews.map(r => ({ ...r, photos: r.photos.filter(p => has.has(p)) })).filter(r => r.photos.length);
+  return it.reviews.map(r => r.photos ? { ...r, photos: r.photos.filter(p => has.has(p)) } : r).filter(r => r.photos ? r.photos.length : r.products?.length && !isMatched(it));
 }
 const needsReview = it => reviewsOf(it).length > 0;
-function addReview(it, { id, photos, why, to }) {
-  if (it.reviewed?.includes(id) || it.reviews?.some(r => r.id === id)) return false;
-  it.reviews = [...(it.reviews || []), { id, photos, why, to }];
+// A newer version of a question that is still open replaces it.
+function addReview(it, { id, photos, why, to, products }) {
+  const r = { id, photos, why, to, products }, old = it.reviews?.find(x => x.id === id);
+  if (it.reviewed?.includes(id) || (old && JSON.stringify(old) === JSON.stringify(r))) return false;
+  it.reviews = [...(it.reviews || []).filter(x => x !== old), r];
   return true;
 }
 function endReview(it, id) {
@@ -27,24 +30,54 @@ function reviewChipHTML() {
 // Shown above the list. Hidden items are counted here because the chip leaves them out.
 function reviewHintHTML() {
   const hidden = S.showPrivate ? 0 : S.items.filter(it => matches(it, 'private') && needsReview(it)).length;
-  return `<p class="muted small-text hint">${t('Open one to say whether its photos are in the right place.')}</p>${hidden ? `<div class="hint">${hiddenMatchHTML(hidden)}</div>` : ''}`;
+  return `<p class="muted small-text hint">${t('Check each suggestion, then confirm it or say no. Nothing changes until you do.')}</p>${hidden ? `<div class="hint">${hiddenMatchHTML(hidden)}</div>` : ''}`;
 }
 
+// Where a question says "it is probably this product": its name, a link to compare with, and one tap to accept it.
+const productHTML = (r, p, k) => `<div class="guess"><div><b>${esc(p.name)}</b><div class="small-text">${esc([p.brand, p.productNo, p.color].filter(Boolean).join(', '))}</div>
+    <a class="small-text" href="${esc(p.url || brandURL(p))}" target="_blank" rel="noopener">${t('See the product page')}</a></div><button type="button" class="btn small" data-yes="${k}">${t('Confirm')}</button></div>`;
 const reviewHTML = it => reviewsOf(it).map(r => {
-  const to = S.byId.get(r.to);
+  const to = S.byId.get(r.to), guesses = (r.products || []).map((p, k) => productHTML(r, p, k)).join('');
+  if (!r.photos) return `<section class="summary warn review" data-review="${esc(r.id)}"><b>${t(r.products.length > 1 ? 'Is it one of these?' : 'Is it this product?')}</b>
+    <div class="small-text">${esc(r.why)}</div>${guesses}
+    <button type="button" class="btn small ghost wide" data-keep>${t(r.products.length > 1 ? 'None of these' : 'Not this one')}</button></section>`;
   return `<section class="summary warn review" data-review="${esc(r.id)}"><b>${t(r.photos.length > 1 ? 'Do these photos belong here?' : 'Does this photo belong here?')}</b>
     <div class="small-text">${esc(r.why)}</div>
     <div class="strip" data-of="${esc(it.id)}">${r.photos.map(p => photoBtn(p)).join('')}</div>
+    ${guesses && `<div class="small-text">${t('Confirming moves the photos to that product.')}</div>${guesses}`}
     ${to ? `<button type="button" class="btn wide" data-to="${esc(to.id)}">${t('Move to {name}', { name: esc(show(to, 'name')) })}</button>` : ''}
-    <div class="btnrow even"><button type="button" class="btn ghost" data-keep>${t('Yes, keep here')}</button><button type="button" class="btn ghost" data-move>${t(to ? 'Move elsewhere' : 'No, move')}</button></div></section>`;
+    <div class="btnrow even"><button type="button" class="btn ghost" data-keep>${t('Yes, keep here')}</button><button type="button" class="btn ghost" data-move>${t(to || guesses ? 'Move elsewhere' : 'No, move')}</button></div></section>`;
 }).join('');
-function bindReviews(it) {
-  $$('#sheetBody [data-review]').forEach(box => {
+// done: what to show after an answer. On the item page that is the item; in the list it is the rest of the list.
+function bindReviews(it, root = $('#sheetBody'), done = showItem) {
+  $$('[data-review]', root).forEach(box => {
     const r = reviewsOf(it).find(x => x.id === box.dataset.review);
-    $('[data-keep]', box).onclick = async () => { endReview(it, r.id); await saveItem(it); toast(t('Kept here')); showItem(it.id); };
-    $('[data-move]', box).onclick = () => moveSheet(it, r);
-    if ($('[data-to]', box)) $('[data-to]', box).onclick = () => movePhotos(it, r, S.byId.get(r.to));
+    const answer = f => async () => { $$('button', box).forEach(b => { b.disabled = true; }); done(await f() || it.id); };
+    $('[data-keep]', box).onclick = answer(async () => { endReview(it, r.id); await saveItem(it); toast(t(r.photos ? 'Kept here' : 'Left as it was')); });
+    if ($('[data-move]', box)) $('[data-move]', box).onclick = () => moveSheet(it, r);
+    if ($('[data-to]', box)) $('[data-to]', box).onclick = answer(() => movePhotos(it, r, S.byId.get(r.to)));
+    $$('[data-yes]', box).forEach(b => b.onclick = answer(() => (r.photos ? moveToProduct : setProduct)(it, r, r.products[b.dataset.yes])));
   });
+}
+// The "Needs review" list: every question can be answered without opening its item.
+function reviewListHTML(list) {
+  return list.map(it => `<section class="reviewitem" data-item="${esc(it.id)}">${resultHTML(it)}${reviewHTML(it)}</section>`).join('');
+}
+function bindReviewList(root) {
+  $$('.reviewitem', root).forEach(el => bindReviews(S.byId.get(el.dataset.item), el, render));
+}
+
+// Fills in the product. What the user wrote stays, except the stand-in names the photo import made up.
+async function setProduct(it, r, p) {
+  it.productNo = p.productNo;
+  if (!it.name || STAND_IN_NAME.test(it.name) || p.rename) it.name = p.name;
+  if (!it.brand) it.brand = p.brand;
+  if (!it.color && !(it.tries || []).some(x => x.color)) it.color = p.color || '';
+  endReview(it, r.id); await saveItem(it); toast(t('Matched to a product'));
+}
+async function moveToProduct(it, r, p) {
+  const same = S.items.find(x => x !== it && codeKey(x.productNo) === codeKey(p.productNo));
+  return movePhotos(it, r, same || { id: 'i' + uid(), created: new Date().toISOString(), cat: p.cat || it.cat, type: p.type || '', name: p.name, brand: p.brand, productNo: p.productNo, color: p.color || '', status: 'Tried', date: movedTry(it, r).date });
 }
 
 // The try-on the photos become on the other item. Size, color and price belong to the old item's tag, so they stay behind.
@@ -56,7 +89,7 @@ function movedTry(it, r) {
 async function movePhotos(it, r, to) {
   to.tries = [...(to.tries || []), movedTry(it, r)];
   await saveItem(to); await takeOut(it, r);
-  toast(t('Moved to {name}', { name: show(to, 'name') })); showItem(to.id);
+  toast(t('Moved to {name}', { name: show(to, 'name') })); return to.id;
 }
 async function takeOut(it, r) {
   const rest = l => (l || []).filter(p => !r.photos.includes(p));
@@ -74,7 +107,7 @@ function moveSheet(it, r) {
       const terms = $('#mvQ').value.toLowerCase().split(/\s+/).filter(Boolean);
       const found = terms.length ? S.items.filter(x => x !== it && (!isHidden(x) || isPrivate(it)) && terms.every(w => x._s.includes(w))).slice(0, 12) : [];
       $('#mvR').innerHTML = found.map(resultHTML).join('') || (terms.length ? `<p class="muted">${t('Nothing in your closet matches.')}</p>` : '');
-      lazyImgs($('#mvR')); $$('#mvR .result').forEach(b => b.onclick = () => movePhotos(it, r, S.byId.get(b.dataset.id)));
+      lazyImgs($('#mvR')); $$('#mvR .result').forEach(b => b.onclick = async () => showItem(await movePhotos(it, r, S.byId.get(b.dataset.id))));
     };
     $('#mvNew').onclick = () => itemForm(null, { cat: it.cat, type: it.type, status: 'Tried', brand: it.brand, tries: [movedTry(it, r)] }, null, () => takeOut(it, r));
   }, { back: () => showItem(it.id) });

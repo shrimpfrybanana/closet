@@ -265,3 +265,10 @@ form.f .matchrow input{flex:1;width:auto}
 .review .btn.ghost{background:var(--bg)}
 .hint .btn{margin-top:8px}
 .hint p{margin:0}
+.guess{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid rgba(128,128,128,.25);margin-top:10px}
+.guess>div{flex:1;min-width:0}
+.guess a{display:inline-block;padding:6px 0;color:var(--accent)}
+.guess+.guess{margin-top:0}
+.reviewitem{margin-bottom:22px}
+.reviewitem>.result{border:0}
+.reviewitem>.review{margin-top:4px}
