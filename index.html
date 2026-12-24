@@ -47,6 +47,10 @@
     <button data-tab="add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-t="Add">Add</span></button>
     <button data-tab="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><span data-t="More">More</span></button>
   </nav>
+  <div id="selBar" class="savebar selbar hidden" role="region" aria-label="Selected items">
+    <span role="status"><b id="selText"></b><button type="button" class="textbtn" id="selAll">Select all</button></span>
+    <button type="button" class="btn small ghost" id="selCancel">Cancel</button><button type="button" class="btn small" id="selEdit">Change</button>
+  </div>
 </div>
 
 <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -93,6 +97,7 @@
 <script src="marks.js"></script>
 <script src="pieces.js"></script>
 <script src="tries.js"></script>
+<script src="edit.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

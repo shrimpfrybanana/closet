@@ -15,10 +15,10 @@ const PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-
 
 // Every place an item's pieces are in. '' stands for a piece without one.
 const locsOf = it => hasPieces(it) ? [...new Map(it.pieces.map(p => [locKey(p.location), (p.location || '').trim()])).values()] : [(it.location || '').trim()];
-// Every place in use, most used first. "home" and "Home" are one place.
+// Every place in use, the one with the most pieces first. "home" and "Home" are one place. Recycled pieces are no longer there.
 function locList() {
   const m = new Map();
-  S.items.forEach(it => locsOf(it).forEach(name => { const k = locKey(name); if (!k) return; const e = m.get(k) || m.set(k, { k, name, n: 0 }).get(k); e.n++; }));
+  S.items.forEach(it => piecesOf(it).forEach(p => { const name = (p.location || '').trim(), k = locKey(name); if (!k) return; const e = m.get(k) || m.set(k, { k, name, n: 0 }).get(k); if (it.status !== 'Recycled') e.n += p.n; }));
   return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
 }
 // What was typed, in the spelling already used for that place, in either language.
@@ -28,8 +28,8 @@ function knownLoc(typed) {
 }
 const matchesLoc = it => S.loc === 'All' || (S.loc === NO_LOC ? it.status === 'Owned' && locsOf(it).includes('') : locsOf(it).some(l => locKey(l) === S.loc));
 function locOptions() {
-  const list = locList().map(e => [e.k, `${locText(e.name)} (${e.n})`]);
-  if (S.loc !== 'All' && S.loc !== NO_LOC && !list.some(([k]) => k === S.loc)) list.push([S.loc, `${locText(S.loc.slice(1))} (0)`]);
+  const list = locList().map(e => [e.k, `${locText(e.name)} (${nPieces(e.n)})`]);
+  if (S.loc !== 'All' && S.loc !== NO_LOC && !list.some(([k]) => k === S.loc)) list.push([S.loc, `${locText(S.loc.slice(1))} (${nPieces(0)})`]);
   return [['All', t('Anywhere')], ...list, [NO_LOC, t('Owned, no location yet')]];
 }
 
@@ -49,7 +49,7 @@ function locSheet(it) {
   // Pieces in different places have no location in common. Then an empty box means nothing was chosen, unless Clear was tapped.
   const mixed = locsOf(it).length > 1, back = () => showItem(it.id); let clear = false;
   openSheet(t('Where is it now?'), `<div class="muted">${esc(show(it, 'name') || t('Untitled'))}</div>
-    <form class="f" id="locF"><div class="picks places" id="locPick">${locList().map(e => `<button type="button" class="chip" data-v="${esc(locText(e.name))}">${esc(locText(e.name))}</button>`).join('')}</div>
+    <form class="f" id="locF"><div class="picks places" id="locPick">${locList().map(locChipHTML).join('')}</div>
       <label for="locIn">${t(locList().length ? 'Or type a new place' : 'Type a place')}</label><input id="locIn" autocomplete="off" enterkeyhint="done" value="${esc(locText(it.location))}" placeholder="${t('Home, suitcase, storage…')}">
       <div class="btnrow even"><button type="button" class="btn ghost" id="locCancel">${t('Cancel')}</button><button class="btn">${t('Save')}</button></div></form>
     ${locsOf(it).some(Boolean) ? `<button type="button" class="btn small danger wide" id="locClear">${t('Clear location')}</button>` : ''}`, () => {

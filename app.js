@@ -39,7 +39,7 @@ function putMany(store, arr) {
 }
 
 /* ---------- state ---------- */
-const S = { items: [], photoMarks: {}, charts: [], caps: {}, byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', match: 'All', review: 'All', loc: 'All', q: '', showPrivate: false };
+const S = { items: [], photoMarks: {}, charts: [], caps: {}, byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', match: 'All', review: 'All', loc: 'All', q: '', sel: null, showPrivate: false };
 const urlCache = new Map();
 async function photoURL(id, kind = 'thumb') {
   const key = id + ':' + kind;
@@ -154,7 +154,7 @@ const HANGER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6a2 2 0
 function coverId(it) { if (it.cover && allPhotoIds(it).includes(it.cover)) return it.cover; return (it.photoIds || [])[0] || (it.tries || []).flatMap(t => t.photoIds || [])[0]; }
 function allPhotoIds(it) { return [...new Set([...(it.photoIds || []), ...(it.tries || []).flatMap(t => t.photoIds || []), ...(it.labelPhotoIds || [])])]; }
 function triedSizes(it) { return [...new Set((it.tries || []).map(t => t.size).filter(Boolean))]; }
-function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), 2200); }
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.remove('hidden', 'act'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), 2200); }
 function brandURL(it) {
   const pn = (it.productNo || '').replace(/\D/g, '');
   if (/uniqlo/i.test(it.brand || '') && pn) return `https://www.uniqlo.com/us/en/search?q=${pn}`;
@@ -183,7 +183,7 @@ function findByCode(code) {
 /* ---------- views ---------- */
 function setTab(tab) {
   dropPending('page');
-  S.tab = tab;
+  S.tab = tab; S.sel = null; drawSelection();
   $$('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $('#searchRow').classList.toggle('hidden', !(tab === 'closet' || tab === 'tries'));
   $('#filters').classList.toggle('hidden', tab !== 'closet');
@@ -227,8 +227,8 @@ function renderFilters() {
   const pool = S.items.filter(it => matches(it, 'status')); const n = moreFilters();
   const loose = S.items.filter(it => matches(it, 'match') && !isMatched(it)).length, looseOn = S.match !== 'All';
   $('#filters').innerHTML = `<div class="cats">${['All', ...CATS].map(c => `<button data-g="cat" data-v="${c}" class="${S.cat === c ? 'on' : ''}" aria-pressed="${S.cat === c}">${esc(t(c))}</button>`).join('')}</div>${typeChipsHTML()}
-    <div class="chips main"><button class="chip ${n ? 'on' : ''}" id="openFilters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg><span>${t('Filter')}</span>${n ? `<span class="n">${n}</span>` : ''}</button>
-    ${reviewChipHTML()}
+    <div class="chips main"><button class="chip ${n ? 'on' : ''}" id="openFilters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg><span>${t('Filter')}</span>${n ? `<span class="n">${n}</span>` : ''}</button>${selectChipHTML()}
+    ${S.sel ? '' : reviewChipHTML()}
     ${loose || looseOn ? `<button class="chip ${looseOn ? 'on' : ''}" data-g="match" data-v="no" aria-pressed="${looseOn}"><span>${t('Not matched')}</span><span class="n">${loose}</span></button>` : ''}
     ${STATUSES.map(s => `<button class="chip ${S.status === s ? 'on' : ''}" data-g="status" data-v="${s}" aria-pressed="${S.status === s}"><span>${esc(t(s))}</span><span class="n">${pool.filter(i => i.status === s).length}</span></button>`).join('')}</div>`;
   rows.forEach(([c, x]) => { if ($(c)) $(c).scrollLeft = x; });
@@ -273,10 +273,10 @@ function renderCloset() {
   $('#countLabel').textContent = list.length === total ? t('{n} items', { n: list.length }) : t('{n} of {total}', { n: list.length, total });
   const main = $('#main');
   if (!S.items.length) { main.innerHTML = labelBannerHTML() + `<div class="empty"><strong>${t('Your closet is empty')}</strong>${t('Import your closet file, or add your first item.')}<br><button class="btn" id="goImport">${t('Import closet file')}</button></div>`; $('#goImport').onclick = () => setTab('more'); return; }
-  main.innerHTML = labelBannerHTML() + (list.length ? gridHTML(list) : `<div class="empty"><strong>${t(S.review !== 'All' && !S.items.some(needsReview) ? 'All reviewed' : 'Nothing matches')}</strong>${S.review !== 'All' && !S.items.some(needsReview) ? '' : t('Try a shorter search or fewer filters.')}<br><button class="btn ghost" id="clearAll">${t('Clear search and filters')}</button></div>`);
+  main.innerHTML = (S.sel ? '' : labelBannerHTML()) + (list.length ? gridHTML(list) : `<div class="empty"><strong>${t(S.review !== 'All' && !S.items.some(needsReview) ? 'All reviewed' : 'Nothing matches')}</strong>${S.review !== 'All' && !S.items.some(needsReview) ? '' : t('Try a shorter search or fewer filters.')}<br><button class="btn ghost" id="clearAll">${t('Clear search and filters')}</button></div>`);
   if (S.review !== 'All') bindReviewList(main);
   if (!list.length) $('#clearAll').onclick = () => { clearFilters(); render(); };
-  lazyImgs(main);
+  lazyImgs(main); drawSelection();
 }
 function tryHTML(it, x) {
   const place = tryPlace(it, x), lang = langFor(place), color = valueIn(lang, 'color', x.color), price = money(x.price, place);
@@ -307,6 +307,7 @@ async function renderMore() {
   const persisted = navigator.storage?.persisted ? await navigator.storage.persisted() : false;
   const lastBk = (await getOne('meta', 'lastBackup'))?.v;
   const stale = S.items.length && (!lastBk || Date.now() - new Date(lastBk) > 30 * 864e5);
+  const keyRow = await keyRowHTML(); if (S.tab !== 'more') return; // left while this was being read
   $('#main').innerHTML = `
     <h3>${t('Backup')}</h3>
     ${stale ? `<div class="summary warn">${lastBk ? t('Your last backup is more than a month old.') : t('You have no backup yet.')} ${t('Your closet is only on this device, so save a copy to iCloud Drive or Files.')}</div>` : ''}
@@ -314,11 +315,12 @@ async function renderMore() {
     <div class="muted" id="impStatus" role="status"></div>
     <p class="muted small-text">${t("Importing adds the file to your closet. If an item is in both, the file's version replaces yours.")}</p>
     <div class="rows"><div class="row"><span>${t('Last backup')}</span><span class="muted">${lastBk ? esc(dateText(lastBk)) : t('Never')}</span></div></div>
+    ${placeRowsHTML()}
     <h3>${t('Language')}</h3>
     <div class="seg" id="langRow" role="group">${[['place', 'By place'], ['zh', 'Chinese names']].map(([m, l]) => `<button class="${Lang.mode === m ? 'on' : ''}" data-lang="${m}" aria-pressed="${Lang.mode === m}">${t(l)}</button>`).join('')}</div>
     <p class="muted small-text">${t('By place shows each product name in the language of where you tried or bought it: Chinese for Taiwan, English for the US. Chinese names uses the official Chinese name wherever there is one.')}</p>
     ${privateRowsHTML()}
-    ${await keyRowHTML()}
+    ${keyRow}
     <h3>${t('In the store')}</h3>
     <div class="rows"><button class="row" id="sizeBtn"><span>${t('Taiwan and US sizes')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="row" id="scanUq"><span>${t('Scan a tag to open it on Uniqlo')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
     <h3>${t('Storage')}</h3>
@@ -329,7 +331,7 @@ async function renderMore() {
     </div>`;
   $('#sizeBtn').onclick = () => openSheet(t('Taiwan and US sizes'), sizeGuideHTML());
   $('#bkBtn').onclick = exportBackup;
-  $('#impBtn').onclick = importFile;
+  $('#impBtn').onclick = importFile; bindPlaceRows();
   $$('#langRow [data-lang]').forEach(b => b.onclick = () => switchLang(b.dataset.lang));
   bindSeg('privSeg', v => setShowPrivate(v === 'Showing'));
   $('#keyRow').onclick = keySheet;
@@ -360,7 +362,7 @@ function openSheet(title, html, after, opts = {}) {
   after && after(); lazyImgs($('#sheetBody'));
   if (opts.form) $('#sheetBody').addEventListener('input', () => { opts.dirty = true; }, { once: true });
 }
-function closeSheet() { dropPending('page'); sheetOpts = {}; openGroup = null; $('#sheet').classList.add('hidden'); document.documentElement.classList.remove('locked'); render(); }
+function closeSheet() { dropPending('page'); sheetOpts = {}; openGroup = returnTop = null; $('#sheet').classList.add('hidden'); document.documentElement.classList.remove('locked'); render(); }
 function leaveSheet(toBack) {
   if (!leavePending()) return;
   const o = sheetOpts;
@@ -386,16 +388,18 @@ function showItem(id) {
   const cover = cardPhoto(it); const pids = [cover, ...allPhotoIds(it).filter(p => p !== cover)].filter(Boolean);
   const m = Object.entries(it.measurements || {}).filter(([, v]) => v);
   const lang = itemLang(it), place = placeOf(it), label = k => tIn(lang, k);
-  const kv = [[place === 'TW' ? 'Size in the US' : 'Size in Taiwan', matchFor(it, it.size, place)], ['Brand', it.brand], ['Color', sizeText(show(it, 'color'))], ['Price', money(it.price, place)], ['Type', show(it, 'type')], ['Tried / bought in', label(PLACES[place])],
-    ['Material', show(it, 'material')], ['Gender', show(it, 'gender')], ['Date', dateText(it.date)], ['Product no.', it.productNo], ['Also sold as', otherNumbers(it).join(', ')], ['US fit', label(fitNote(it))], ['Tag codes', (it.barcodes || []).join('\n')]].filter(([, v]) => v);
+  // The third part is the box of the edit form that holds the value.
+  const several = hasPieces(it);
+  const kv = [['Size', !several && sizeText(it.size), 'iSize'], [place === 'TW' ? 'Size in the US' : 'Size in Taiwan', matchFor(it, it.size, place)], ['Brand', it.brand, 'iBrand'], ['Color', sizeText(show(it, 'color')), several ? '' : 'iColor'], ['Price', money(it.price, place), 'iPrice'], ['Type', show(it, 'type'), 'iType'], ['Tried / bought in', label(PLACES[place]), 'iPlace'],
+    ['Material', show(it, 'material'), 'iMat'], ['Gender', show(it, 'gender')], ['Date', dateText(it.date), 'iDate'], ['Product no.', it.productNo, 'iPn'], ['Also sold as', otherNumbers(it).join(', '), 'iNos'], ['US fit', label(fitNote(it))], ['Tag codes', (it.barcodes || []).join('\n'), 'iBc']].filter(([, v]) => v);
   const tries = (it.tries || []).slice().sort(newestFirst);
   const uniqlo = /uniqlo/i.test(it.brand || ''), twins = groupOf(it).filter(x => x.id !== it.id);
   openSheet(show(it, 'cat') || t('Item'), `
     ${pids.length ? `<div class="gallery" data-of="${esc(it.id)}">${pids.map(p => `<span class="tagged">${photoBtn(p, 'full')}${gallerySticker(it, p)}</span>`).join('')}</div>` : ''}
-    <div class="itemhead"><h2>${esc(show(it, 'name') || t('Untitled'))}</h2>${sticker(it.size || triedSizes(it).join(' / '), true)}</div>
+    <div class="itemhead"><h2>${esc(show(it, 'name') || t('Untitled'))}${pencilBtn('iName', t('Name'))}</h2>${sticker(it.size || triedSizes(it).join(' / '), true)}</div>
     ${reviewHTML(it)}
     <div id="aPieces"></div>
-    ${it.comment ? `<div class="quote">${aboutHTML(it)}${esc(showNote(it.comment))}</div>` : ''}
+    ${it.comment ? `<div class="quote">${aboutHTML(it)}${esc(showNote(it.comment))}${pencilBtn('iCom', t('Comment'))}</div>` : ''}
     <div data-stage>${segHTML('aStatus', STATUSES, it.status)}</div>
     <div class="btnrow even"><button class="btn" id="aTry">${t('Log try-on')}</button><button class="btn ghost" id="aNote">${t('Add note')}</button></div>
     ${isMatched(it) ? '' : `<form class="f summary matchbox" id="aMatch" data-stage><label for="aMatchIn">${t('Not matched to a product')}</label>
@@ -404,9 +408,10 @@ function showItem(id) {
       <div class="small-text" id="aMatchMsg" role="status"></div></form>`}
     <div id="aChart" data-stage></div>
     ${tries.length ? `<h3>${label('Try-ons')}</h3>` + tries.map(x => comboHTML(it, x)).join('') : ''}
-    ${looseNotes(it).length ? `<h3>${label('Notes')}</h3>` + looseNotes(it).sort(newestFirst).map(n => `<div class="try"><div class="muted small-text">${esc(dateText(n.date))}</div><div class="note">${esc(showNote(n.text))}</div></div>`).join('') : ''}
-    ${m.length ? `<div class="unithead"><h3>${label('Measurements')}</h3>${unitButton()}</div><div class="measures">${m.map(([k, v]) => `<div class="${String(v).length > 9 ? 'long' : /[-–~]/.test(v) ? 'range' : ''}"><b>${cmHTML(v)}</b><span>${esc(valueIn(lang, 'measure', k))}</span></div>`).join('')}</div>` : ''}
-    ${kv.length ? `<h3>${label('Details')}</h3><dl class="kv">${kv.map(([k, v]) => `<dt>${esc(label(k))}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}
+    ${looseNotes(it).length ? `<h3>${label('Notes')}</h3>` + looseNotes(it).sort(newestFirst).map(n => `<div class="try"><div class="muted small-text">${esc(dateText(n.date))}</div><div class="note">${esc(showNote(n.text))}${noteBtn(it, n)}</div></div>`).join('') : ''}
+    ${m.length ? `<div class="unithead"><h3>${label('Measurements')}${pencilBtn('iMeas', t('Measurements'))}</h3>${unitButton()}</div><div class="measures">${m.map(([k, v]) => `<div class="${String(v).length > 9 ? 'long' : /[-–~]/.test(v) ? 'range' : ''}"><b>${cmHTML(v)}</b><span>${esc(valueIn(lang, 'measure', k))}</span></div>`).join('')}</div>` : ''}
+    ${kv.length ? `<h3>${label('Details')}</h3><dl class="kv">${kv.map(([k, v, box]) => `<dt>${esc(label(k))}</dt><dd>${box ? `<button type="button" class="kvedit" data-edit="${box}" aria-label="${esc(t('Edit {what}', { what: `${k}, ${v}` }))}"><span>${esc(v)}</span>${PENCIL}</button>` : esc(v)}</dd>`).join('')}</dl>` : ''}
+    ${addDetailsHTML(it)}
     ${twins.length ? `<h3>${label('Same product')}</h3><div id="aTwins">${twins.map(x => groupRowHTML(x, it)).join('')}</div>` : ''}
     ${privateSwitchHTML(it)}
     <div class="btnrow">
@@ -419,7 +424,7 @@ function showItem(id) {
     bindSeg('aStatus', v => v === it.status ? unstage('status') : stage('status', { text: t('Status: {status}', { status: t(v) }), undo: () => setSeg('aStatus', it.status),
       apply: async () => { it.status = v; await saveItem(it); drawPieces(it); toast(t('Moved to {status}', { status: t(v) })); } }));
     $$('#aTwins .result').forEach(r => r.onclick = () => showItem(r.dataset.id));
-    bindPrivateSwitch(it); bindReviews(it); bindCombos(it); bindChart($('#aChart'), it);
+    bindPrivateSwitch(it); bindReviews(it); bindCombos(it); bindEdits(it); bindChart($('#aChart'), it);
     drawPieces(it);
     $('#aNote').onclick = () => noteForm(it);
     if ($('#aMatch')) $('#aMatch').onsubmit = async e => { e.preventDefault();
@@ -437,7 +442,7 @@ function showItem(id) {
     });
     $('#aDel').onclick = async () => { if (!confirm(t('Delete this item? You can only get it back from a backup.'))) return; await delOne('items', it.id); S.items = S.items.filter(x => x.id !== it.id); S.byId.delete(it.id); closeSheet(); toast(t('Item deleted')); };
   }, { action: `<button class="textbtn" id="aEdit">${t('Edit')}</button>`, back: openGroup && (() => groupSheet(openGroup)) });
-  $('#aEdit').onclick = () => itemForm(it);
+  $('#aEdit').onclick = () => itemForm(it); restoreTop(it.id);
 }
 
 /* Full-screen photos: swipe through everything on the item, starting at the one tapped. */
@@ -763,8 +768,9 @@ async function boot() {
   let qt; $('#q').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value.trim(); render(); }, 120); };
   $('#filters').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (e.target.closest('#openFilters')) return filterSheet(); if (!b) return;
     const g = b.dataset.g, v = b.dataset.v; S[g] = g !== 'cat' && S[g] === v ? 'All' : v; if (g === 'cat') S.type = 'All'; window.scrollTo(0, 0); render(); });
+  $('#filters').addEventListener('click', e => { if (e.target.closest('#selStart')) startSelect(); });
   const openPhoto = e => { const p = e.target.closest('[data-photo]'); if (p) viewer(S.byId.get(p.closest('[data-of]').dataset.of), p.dataset.photo); return !!p; };
-  $('#main').addEventListener('click', e => { if (openPhoto(e)) return; if (e.target.closest('#labelBar')) return labelsSheet(); const g = e.target.closest('[data-group]'); if (g) return groupSheet(g.dataset.group.split(' ')); const c = e.target.closest('[data-id]'); if (c) showItem(c.dataset.id); });
+  $('#main').addEventListener('click', e => { if (S.sel) { const c = e.target.closest('.item'); if (c) pickCard(c); return; } if (openPhoto(e)) return; if (e.target.closest('#labelBar')) return labelsSheet(); const g = e.target.closest('[data-group]'); if (g) return groupSheet(g.dataset.group.split(' ')); const c = e.target.closest('[data-id]'); if (c) showItem(c.dataset.id); });
   $('#sheetBody').addEventListener('click', openPhoto);
   $('#sheetBack').onclick = () => leaveSheet(true);
   $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') leaveSheet(false); });

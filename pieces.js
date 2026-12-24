@@ -109,7 +109,7 @@ function pieceSheet(it, index = -1, split = false, list = piecesOf(it)) {
     ${chips.length ? `<div class="picks" id="pcSizes">${chips.map(s => `<button type="button" class="chip" data-v="${s}">${s}</button>`).join('')}</div>` : ''}
     ${split ? '' : `<label for="pcN">${t('How many like this')}</label><div class="stepper"><button type="button" class="btn ghost" data-step="-1" aria-label="${t('One fewer')}">−</button><input id="pcN" inputmode="numeric" autocomplete="off" value="${p.n}"><button type="button" class="btn ghost" data-step="1" aria-label="${t('One more')}">+</button></div>`}
     <label for="pcL">${t('Where it is now')}</label><input id="pcL" autocomplete="off" value="${esc(locText(p.location))}" placeholder="${t('Home, suitcase, storage…')}">
-    <div class="picks places" id="pcLocs">${locList().slice(0, 8).map(e => `<button type="button" class="chip" data-v="${esc(locText(e.name))}">${esc(locText(e.name))}</button>`).join('')}</div>
+    <div class="picks places" id="pcLocs">${locList().slice(0, 8).map(locChipHTML).join('')}</div>
     <label for="pcT">${t('Note')}</label><textarea id="pcT" placeholder="${t('What tells this one apart')}">${esc(p.note)}</textarea>
     <button class="btn wide save">${t('Save')}</button></form>
     ${isNew || !several ? '' : `<div class="pieceacts">${p.n > 1 ? `<button type="button" class="btn small ghost wide" id="pcSplit">${t('Track one separately')}</button>` : ''}

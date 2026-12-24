@@ -362,3 +362,26 @@ form.f .stepper input{flex:0 1 80px;text-align:center;font-weight:700}
 .unsaved .sheet-card{padding-bottom:calc(100px + var(--safe-b))}
 .picked{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
 .result.picked{box-shadow:none;background:var(--accent-soft)}
+
+/* ---------- selecting several items, and editing in place ---------- */
+.savebar.selbar{z-index:7}
+.selbar .textbtn{min-height:32px}
+.selbar .textbtn:disabled{opacity:.5}
+.selecting #scanFind{display:none}
+.selecting .item .ph::after{content:"";position:absolute;right:8px;bottom:8px;width:26px;height:26px;border-radius:13px;background:var(--sticker);box-shadow:0 0 0 1px rgba(23,32,46,.3)}
+.selecting .item.sel .ph{outline:3px solid var(--accent);outline-offset:-3px}
+.selecting .item.sel .ph::before{content:"";position:absolute;inset:0;z-index:1;border-radius:10px;box-shadow:inset 0 0 0 3px var(--accent)}
+.selecting .item.sel .ph::after{background:#2f4b8f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5l3.5 3.5L13 5'/%3E%3C/svg%3E") no-repeat center}
+.selecting .ph .sticker{max-width:calc(100% - 50px)}
+.toast.act{pointer-events:auto;display:flex;align-items:center;gap:14px;padding:4px 6px 4px 18px}
+.toast.act button{border:0;background:none;color:inherit;font-weight:750;text-decoration:underline;min-height:44px;padding:0 12px;cursor:pointer}
+form.f input.below{margin-top:10px}
+#bClear{margin-top:4px;padding:0 6px;border-radius:8px}
+.pencil{width:16px;height:16px;color:var(--accent)}
+.editbtn{border:0;background:none;padding:0;width:44px;height:44px;margin:-12px -8px -12px 0;display:inline-grid;place-items:center;vertical-align:middle;cursor:pointer}
+.kvedit{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;margin:-9px 0;padding:9px 0;border:0;background:none;text-align:left;white-space:inherit;overflow-wrap:anywhere;cursor:pointer}
+.kvedit span{min-width:0}
+.adds{align-items:center;margin-top:14px}
+.rowend{display:inline-flex;align-items:center;gap:8px;flex:none}
+.rowend svg{color:var(--muted)}
+.rows .row>span:first-child{min-width:0}

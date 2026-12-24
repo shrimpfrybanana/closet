@@ -78,7 +78,8 @@ function groupSheet(ids) {
   openGroup = ids;
   openSheet(t('Same product'), `<div class="itemhead"><h2>${esc(show(g[0], 'name') || t('Untitled'))}</h2></div>
     <p class="muted small-text">${esc([g[0].brand, g[0].productNo, t('{n} records', { n: g.length })].filter(Boolean).join(', '))}</p>
-    <div id="gRows">${g.map(it => groupRowHTML(it, g[0])).join('')}</div><div id="gChart" data-stage></div>`, () => {
+    <div id="gRows">${g.map(it => groupRowHTML(it, g[0])).join('')}</div><button type="button" class="btn ghost wide pieceadd" id="gEdit">${t('Change all of these')}</button><div id="gChart" data-stage></div>`, () => {
+    $('#gEdit').onclick = () => bulkSheet(g.map(it => it.id), () => groupSheet(ids));
     bindChart($('#gChart'), g[0]);
     $$('#gRows .result').forEach(r => r.onclick = () => showItem(r.dataset.id));
   });
