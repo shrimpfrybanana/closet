@@ -10,7 +10,7 @@ function reviewsOf(it) {
   const has = new Set(allPhotoIds(it));
   return it.reviews.map(r => r.photos ? { ...r, photos: r.photos.filter(p => has.has(p)) } : r).filter(r => r.photos ? r.photos.length : r.products?.length && !isMatched(it));
 }
-const needsReview = it => reviewsOf(it).length > 0;
+const needsReview = it => reviewsOf(it).length > 0 || needsSorting(it);
 // A newer version of a question that is still open replaces it.
 function addReview(it, { id, photos, why, to, products }) {
   const r = { id, photos, why, to, products }, old = it.reviews?.find(x => x.id === id);
@@ -30,11 +30,11 @@ function reviewChipHTML() {
 // Shown above the list. Hidden items are counted here because the chip leaves them out.
 function reviewHintHTML() {
   const hidden = S.showPrivate ? 0 : S.items.filter(it => matches(it, 'private') && needsReview(it)).length;
-  return `<p class="muted small-text hint">${t('Check each suggestion, then confirm it or say no. Nothing changes until you do.')}</p>${hidden ? `<div class="hint">${hiddenMatchHTML(hidden)}</div>` : ''}`;
+  return `<p class="muted small-text hint">${t('Answer each question here. Nothing changes until you do.')}</p>${hidden ? `<div class="hint">${hiddenMatchHTML(hidden)}</div>` : ''}`;
 }
 
 // Where a question says "it is probably this product": its name, a link to compare with, and one tap to accept it.
-const productHTML = (r, p, k) => `<div class="guess"><div><b>${esc(p.name)}</b><div class="small-text">${esc([p.brand, p.productNo, p.color].filter(Boolean).join(', '))}</div>
+const productHTML = (r, p, k) => `<div class="offer"><div><b>${esc(p.name)}</b><div class="small-text">${esc([p.brand, p.productNo, p.color].filter(Boolean).join(', '))}</div>
     <a class="small-text" href="${esc(p.url || brandURL(p))}" target="_blank" rel="noopener">${t('See the product page')}</a></div><button type="button" class="btn small" data-yes="${k}">${t('Confirm')}</button></div>`;
 const reviewHTML = it => reviewsOf(it).map(r => {
   const to = S.byId.get(r.to), guesses = (r.products || []).map((p, k) => productHTML(r, p, k)).join('');
@@ -61,10 +61,14 @@ function bindReviews(it, root = $('#sheetBody'), done = showItem) {
 }
 // The "Needs review" list: every question can be answered without opening its item.
 function reviewListHTML(list) {
-  return list.map(it => `<section class="reviewitem" data-item="${esc(it.id)}">${resultHTML(it)}${reviewHTML(it)}</section>`).join('');
+  return list.map(it => `<section class="reviewitem" data-item="${esc(it.id)}">${resultHTML(it)}${reviewHTML(it)}${needsSorting(it) ? sortAskHTML() : ''}</section>`).join('');
 }
 function bindReviewList(root) {
-  $$('.reviewitem', root).forEach(el => bindReviews(S.byId.get(el.dataset.item), el, render));
+  $$('.reviewitem', root).forEach(el => {
+    const it = S.byId.get(el.dataset.item), sort = $('[data-sort]', el);
+    bindReviews(it, el, render);
+    if (sort) sort.onclick = () => sortSheet(it, it.tries.find(isMixed));
+  });
 }
 
 // Fills in the product. What the user wrote stays, except the stand-in names the photo import made up.
@@ -77,23 +81,37 @@ async function setProduct(it, r, p) {
 }
 async function moveToProduct(it, r, p) {
   const same = S.items.find(x => x !== it && codeKey(x.productNo) === codeKey(p.productNo));
-  return movePhotos(it, r, same || { id: 'i' + uid(), created: new Date().toISOString(), cat: p.cat || it.cat, type: p.type || '', name: p.name, brand: p.brand, productNo: p.productNo, color: p.color || '', status: 'Tried', date: movedTry(it, r).date });
+  return movePhotos(it, r, same || { id: 'i' + uid(), created: new Date().toISOString(), cat: p.cat || it.cat, type: p.type || '', name: p.name, brand: p.brand, productNo: p.productNo, color: p.color || '', status: 'Tried', date: movedTries(it, r)[0].date });
 }
 
-// The try-on the photos become on the other item. Size, color and price belong to the old item's tag, so they stay behind.
-function movedTry(it, r) {
-  const from = (it.tries || []).find(x => (x.photoIds || []).some(p => r.photos.includes(p)));
-  return { id: uid(), date: from?.date || it.date || '', place: from ? tryPlace(it, from) : placeOf(it), size: '', color: '', price: '', barcode: '', note: '', photoIds: r.photos };
+/* The try-ons the photos become on the other item, one for each they come from. Comments written on the photos go along.
+   Size and color go along only from a try-on the user has sorted (tries.js). Otherwise they came from the old item's tag. */
+function movedTries(it, r) {
+  const from = (it.tries || []).filter(x => (x.photoIds || []).some(p => r.photos.includes(p)));
+  const made = from.map(x => {
+    const photoIds = x.photoIds.filter(p => r.photos.includes(p)), all = photoIds.length === x.photoIds.length;
+    return { id: uid(), date: x.date || it.date || '', place: tryPlace(it, x), size: x.checked ? x.size : '', color: x.checked ? x.color : '', price: '', barcode: '',
+      note: x.checked ? (all ? x.note : '') : photoIds.map(p => photoNote(x, p)).filter(Boolean).join('\n'), photoIds, ...(x.checked ? { checked: true } : {}) };
+  });
+  const loose = r.photos.filter(p => !from.some(x => x.photoIds.includes(p)));
+  return loose.length ? [...made, { id: uid(), date: it.date || '', place: placeOf(it), size: '', color: '', price: '', barcode: '', note: '', photoIds: loose }] : made;
+}
+// What stays of a try-on: comments on the moved photos leave with them. A sorted one that moved whole goes, unless it still has a tag or price.
+function withoutPhotos(x, pids) {
+  const photoIds = (x.photoIds || []).filter(p => !pids.includes(p)); if (photoIds.length === (x.photoIds || []).length) return x;
+  if (x.checked) return photoIds.length || x.barcode || x.price ? { ...x, photoIds } : null;
+  if (!pids.some(p => x.photoIds.includes(p) && photoNote(x, p))) return { ...x, photoIds };
+  return { ...x, photoIds, note: [restOfNote(x), ...photoIds.map(p => photoNote(x, p)).filter(Boolean)].filter(Boolean).join('\n') };
 }
 // The other item is saved first: if saving stops halfway, the photos are on both items and not on neither.
 async function movePhotos(it, r, to) {
-  to.tries = [...(to.tries || []), movedTry(it, r)];
+  to.tries = [...(to.tries || []), ...movedTries(it, r)];
   await saveItem(to); await takeOut(it, r);
   toast(t('Moved to {name}', { name: show(to, 'name') })); return to.id;
 }
 async function takeOut(it, r) {
   const rest = l => (l || []).filter(p => !r.photos.includes(p));
-  it.photoIds = rest(it.photoIds); it.tries = (it.tries || []).map(x => ({ ...x, photoIds: rest(x.photoIds) }));
+  it.photoIds = rest(it.photoIds); it.tries = (it.tries || []).map(x => withoutPhotos(x, r.photos)).filter(Boolean);
   if (r.photos.includes(it.cover)) delete it.cover;
   endReview(it, r.id); await saveItem(it);
 }
@@ -109,6 +127,6 @@ function moveSheet(it, r) {
       $('#mvR').innerHTML = found.map(resultHTML).join('') || (terms.length ? `<p class="muted">${t('Nothing in your closet matches.')}</p>` : '');
       lazyImgs($('#mvR')); $$('#mvR .result').forEach(b => b.onclick = async () => showItem(await movePhotos(it, r, S.byId.get(b.dataset.id))));
     };
-    $('#mvNew').onclick = () => itemForm(null, { cat: it.cat, type: it.type, status: 'Tried', brand: it.brand, tries: [movedTry(it, r)] }, null, () => takeOut(it, r));
+    $('#mvNew').onclick = () => itemForm(null, { cat: it.cat, type: it.type, status: 'Tried', brand: it.brand, tries: movedTries(it, r) }, null, () => takeOut(it, r));
   }, { back: () => showItem(it.id) });
 }

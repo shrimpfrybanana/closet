@@ -39,7 +39,7 @@ function putMany(store, arr) {
 }
 
 /* ---------- state ---------- */
-const S = { items: [], byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', match: 'All', review: 'All', loc: 'All', q: '', showPrivate: false };
+const S = { items: [], charts: [], caps: {}, byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', match: 'All', review: 'All', loc: 'All', q: '', showPrivate: false };
 const urlCache = new Map();
 async function photoURL(id, kind = 'thumb') {
   const key = id + ':' + kind;
@@ -66,7 +66,7 @@ async function loadAll() {
   S.byId = new Map(S.items.map(i => [i.id, i]));
   mergeTranslations((await getOne('meta', 'tr'))?.v);
   S.items.forEach(indexItem);
-  await loadLabels(); await loadModels();
+  await loadLabels(); await loadModels(); await loadCharts(); await loadCaps();
 }
 function indexItem(it) {
   it.type = cleanType(it);
@@ -280,14 +280,12 @@ function renderCloset() {
   if (!list.length) $('#clearAll').onclick = () => { clearFilters(); render(); };
   lazyImgs(main);
 }
-function tryHTML(it, x, inItem) {
-  const place = tryPlace(it, x), lang = langFor(place), color = valueIn(lang, 'color', x.color), price = money(x.price, place), date = dateText(x.date);
-  const main = inItem ? color || date : nameIn(lang, it);
-  const line = [matchFor(it, x.size, place), ...(inItem ? [color && date, price] : [color, it.brand, price])];
-  const head = `<span><span class="t">${esc(main)}</span><span class="muted small-text">${esc(line.filter(Boolean).join(', '))}</span></span>${sticker(x.size)}`;
-  return `<div class="try">${inItem ? `<div class="tryhead">${head}</div>` : `<button class="tryhead" data-id="${esc(it.id)}">${head}</button>`}
-    ${x.note ? `<div class="note">${esc(showNote(x.note))}</div>` : ''}
-    ${(x.photoIds || []).length ? `<div class="strip" data-of="${esc(it.id)}">${x.photoIds.map(p => photoBtn(p)).join('')}</div>` : ''}</div>`;
+function tryHTML(it, x) {
+  const place = tryPlace(it, x), lang = langFor(place), color = valueIn(lang, 'color', x.color), price = money(x.price, place);
+  const line = [color, matchFor(it, x.size, place), it.brand, price];
+  const head = `<span><span class="t">${esc(nameIn(lang, it))}</span><span class="muted small-text">${esc(line.filter(Boolean).join(', '))}</span></span>${sticker(x.size)}`;
+  return `<div class="try"><button class="tryhead" data-id="${esc(it.id)}">${head}</button>
+    ${tryBodyHTML(it, x)}</div>`;
 }
 function renderTries() {
   $('#viewTitle').textContent = t('Try-ons');
@@ -394,19 +392,20 @@ function showItem(id) {
   const tries = (it.tries || []).slice().sort(newestFirst);
   const uniqlo = /uniqlo/i.test(it.brand || ''), twins = groupOf(it).filter(x => x.id !== it.id);
   openSheet(show(it, 'cat') || t('Item'), `
-    ${pids.length ? `<div class="gallery" data-of="${esc(it.id)}">${pids.map(p => photoBtn(p, 'full')).join('')}</div>` : ''}
+    ${pids.length ? `<div class="gallery" data-of="${esc(it.id)}">${pids.map(p => `<span class="tagged">${photoBtn(p, 'full')}${gallerySticker(it, p)}</span>`).join('')}</div>` : ''}
     <div class="itemhead"><h2>${esc(show(it, 'name') || t('Untitled'))}</h2>${sticker(it.size || triedSizes(it).join(' / '), true)}</div>
     ${reviewHTML(it)}
     ${locRowHTML(it)}
-    ${it.comment ? `<div class="quote">${esc(showNote(it.comment))}</div>` : ''}
+    ${it.comment ? `<div class="quote">${aboutHTML(it)}${esc(showNote(it.comment))}</div>` : ''}
     ${segHTML('aStatus', STATUSES, it.status)}
     <div class="btnrow even"><button class="btn" id="aTry">${t('Log try-on')}</button><button class="btn ghost" id="aNote">${t('Add note')}</button></div>
     ${isMatched(it) ? '' : `<form class="f summary matchbox" id="aMatch"><label for="aMatchIn">${t('Not matched to a product')}</label>
       <div class="muted small-text">${t('Add its product number, or paste the link to its page.')}</div>
       <div class="matchrow"><input id="aMatchIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t('485303 or https://…')}"><button class="btn">${t('Save')}</button></div>
       <div class="small-text" id="aMatchMsg" role="status"></div></form>`}
-    ${tries.length ? `<h3>${label('Try-ons')}</h3>` + tries.map(x => tryHTML(it, x, true)).join('') : ''}
-    ${(it.notes || []).length ? `<h3>${label('Notes')}</h3>` + it.notes.slice().sort(newestFirst).map(n => `<div class="try"><div class="muted small-text">${esc(dateText(n.date))}</div><div class="note">${esc(showNote(n.text))}</div></div>`).join('') : ''}
+    <div id="aChart"></div>
+    ${tries.length ? `<h3>${label('Try-ons')}</h3>` + tries.map(x => comboHTML(it, x)).join('') : ''}
+    ${looseNotes(it).length ? `<h3>${label('Notes')}</h3>` + looseNotes(it).sort(newestFirst).map(n => `<div class="try"><div class="muted small-text">${esc(dateText(n.date))}</div><div class="note">${esc(showNote(n.text))}</div></div>`).join('') : ''}
     ${m.length ? `<div class="unithead"><h3>${label('Measurements')}</h3>${unitButton()}</div><div class="measures">${m.map(([k, v]) => `<div class="${String(v).length > 9 ? 'long' : /[-–~]/.test(v) ? 'range' : ''}"><b>${cmHTML(v)}</b><span>${esc(valueIn(lang, 'measure', k))}</span></div>`).join('')}</div>` : ''}
     ${kv.length ? `<h3>${label('Details')}</h3><dl class="kv">${kv.map(([k, v]) => `<dt>${esc(label(k))}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}
     ${twins.length ? `<h3>${label('Same product')}</h3><div id="aTwins">${twins.map(x => groupRowHTML(x, it)).join('')}</div>` : ''}
@@ -420,7 +419,7 @@ function showItem(id) {
   `, () => {
     bindSeg('aStatus', async v => { it.status = v; $('#aLoc').classList.toggle('hidden', !wantsLoc(it)); await saveItem(it); toast(t('Moved to {status}', { status: t(v) })); });
     $$('#aTwins .result').forEach(r => r.onclick = () => showItem(r.dataset.id));
-    bindPrivateSwitch(it); bindReviews(it);
+    bindPrivateSwitch(it); bindReviews(it); bindCombos(it); bindChart($('#aChart'), it);
     $('#aLoc').onclick = () => locSheet(it);
     $('#aNote').onclick = () => noteForm(it);
     if ($('#aMatch')) $('#aMatch').onsubmit = async e => { e.preventDefault();
@@ -444,6 +443,7 @@ function viewer(it, pid) {
   $('#viewer').classList.remove('hidden'); document.documentElement.classList.add('locked');
   const mark = () => {
     $('#viewerCount').textContent = pids.length > 1 ? `${at + 1} / ${pids.length}` : '';
+    $('#viewerInfo').innerHTML = it.id ? photoInfoHTML(it, pids[at]) : '';
     $('#viewerCover').style.visibility = it.id && pids.length > 1 && coverId(it) !== pids[at] ? 'visible' : 'hidden';
   };
   pages.scrollLeft = at * pages.clientWidth; mark(); lazyImgs(pages);
@@ -465,11 +465,11 @@ function photoField(btn, box, pids, onChange = () => {}) {
   draw();
 }
 function noteForm(it) {
-  openSheet(t('Add note'), summaryHTML(it) + `<form class="f" id="nf"><label for="nt">${t('Note')}</label><textarea id="nt" placeholder="${t('What do you think of it?')}"></textarea>
+  openSheet(t('Add note'), summaryHTML(it) + `<form class="f" id="nf">${aboutPickHTML(it)}<label for="nt">${t('Note')}</label><textarea id="nt" placeholder="${t('What do you think of it?')}"></textarea>
     <button class="btn wide save">${t('Save note')}</button></form>`, () => {
     $('#nt').focus();
     $('#nf').onsubmit = async e => { e.preventDefault(); const text = $('#nt').value.trim(); if (!text) return;
-      it.notes = [...(it.notes || []), { id: uid(), date: new Date().toISOString(), text }]; await saveItem(it); toast(t('Note saved')); showItem(it.id); };
+      it.notes = [...(it.notes || []), { id: uid(), date: new Date().toISOString(), text, ...($('#nAbout')?.value ? { tryId: $('#nAbout').value } : {}) }]; await saveItem(it); toast(t('Note saved')); showItem(it.id); };
   }, { form: true, back: () => showItem(it.id), action: saveAction('nf') });
 }
 function tryForm(it, code = '') {
@@ -682,7 +682,7 @@ async function exportBackup() {
     const t = [off, p.thumb.size]; parts.push(p.thumb); off += p.thumb.size;
     meta.push({ id: p.id, time: p.time, caption: p.caption, full: f, thumb: t });
   }
-  const header = new TextEncoder().encode(JSON.stringify({ v: 1, exported: new Date().toISOString(), items, photos: meta, tr: Lang.tr, labels: S.labels, models: S.models }));
+  const header = new TextEncoder().encode(JSON.stringify({ v: 1, exported: new Date().toISOString(), items, photos: meta, tr: Lang.tr, labels: S.labels, models: S.models, marks: S.charts }));
   const len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, header.length);
   const blob = new Blob([new TextEncoder().encode('CLOSET01'), len, header, ...parts], { type: 'application/octet-stream' });
   const name = `closet-backup-${today()}.closet`;
@@ -716,7 +716,7 @@ async function importFile() {
     step(t('Saving items…'));
     await putMany('items', h.items);
     const words = mergeTranslations(h.tr); if (words) await saveTranslations();
-    await loadAll(); await mergeLabels(h.labels); const models = await mergeModels(h.models), fixed = await applyFixes(h.fixes); urlCache.clear();
+    await loadAll(); if (h.photos.length) await loadCaps(true); await mergeLabels(h.labels); await mergeCharts(h.marks); const models = await mergeModels(h.models), fixed = await applyFixes(h.fixes); urlCache.clear();
     step(''); toast(h.fixes ? (fixed ? t('Corrected {n} items', { n: fixed }) : t('Nothing to correct')) : models && !h.items.length ? t('Added numbers and sizes for {n} products', { n: models }) : h.items.length || !words ? t('Imported {n} items, {p} photos', { n: h.items.length, p: n }) : t('Added {n} Chinese names', { n: words })); setTab('closet');
   } catch (e) {
     step(t('Import failed: {why}', { why: e && e.message || e }));
