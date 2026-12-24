@@ -39,7 +39,7 @@ function putMany(store, arr) {
 }
 
 /* ---------- state ---------- */
-const S = { items: [], byId: new Map(), photoMeta: new Map(), tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', q: '' };
+const S = { items: [], byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', q: '' };
 const urlCache = new Map();
 async function photoURL(id, kind = 'thumb') {
   const key = id + ':' + kind;
@@ -66,6 +66,7 @@ async function loadAll() {
   S.byId = new Map(S.items.map(i => [i.id, i]));
   mergeTranslations((await getOne('meta', 'tr'))?.v);
   S.items.forEach(indexItem);
+  await loadLabels();
 }
 function indexItem(it) {
   const parts = [it.name, it.brand, it.productNo, it.color, it.size, it.type, it.material, it.comment, it.cat, it.status, it.location, it.gender,
@@ -86,7 +87,7 @@ async function saveItem(it) {
 }
 
 /* ---------- photos ---------- */
-async function compress(file) {
+async function compress(file, max = 1280) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
   const src = bmp || await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = URL.createObjectURL(file); });
   const mk = (max, q) => {
@@ -95,12 +96,12 @@ async function compress(file) {
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
     return new Promise(r => c.toBlob(r, 'image/jpeg', q));
   };
-  return { full: await mk(1280, .8), thumb: await mk(360, .72) };
+  return { full: await mk(max, .8), thumb: await mk(360, .72) };
 }
-async function addPhotos(files, caption = '') {
+async function addPhotos(files, caption = '', max) {
   const ids = [];
   for (const f of files) {
-    const { full, thumb } = await compress(f);
+    const { full, thumb } = await compress(f, max);
     const id = 'p' + uid();
     await putOne('photos', { id, full, thumb, time: new Date().toISOString(), caption });
     ids.push(id);
@@ -151,7 +152,7 @@ const HANGER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6a2 2 0
 
 /* ---------- helpers ---------- */
 function coverId(it) { if (it.cover && allPhotoIds(it).includes(it.cover)) return it.cover; return (it.photoIds || [])[0] || (it.tries || []).flatMap(t => t.photoIds || [])[0]; }
-function allPhotoIds(it) { return [...new Set([...(it.photoIds || []), ...(it.tries || []).flatMap(t => t.photoIds || [])])]; }
+function allPhotoIds(it) { return [...new Set([...(it.photoIds || []), ...(it.tries || []).flatMap(t => t.photoIds || []), ...(it.labelPhotoIds || [])])]; }
 function triedSizes(it) { return [...new Set((it.tries || []).map(t => t.size).filter(Boolean))]; }
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), 2200); }
 function brandURL(it) {
@@ -248,8 +249,8 @@ function renderCloset() {
   const list = filtered();
   $('#countLabel').textContent = list.length === S.items.length ? t('{n} items', { n: list.length }) : t('{n} of {total}', { n: list.length, total: S.items.length });
   const main = $('#main');
-  if (!S.items.length) { main.innerHTML = `<div class="empty"><strong>${t('Your closet is empty')}</strong>${t('Import your closet file, or add your first item.')}<br><button class="btn" id="goImport">${t('Import closet file')}</button></div>`; $('#goImport').onclick = () => setTab('more'); return; }
-  main.innerHTML = list.length ? `<div class="grid">${list.map(cardHTML).join('')}</div>` : `<div class="empty"><strong>${t('Nothing matches')}</strong>${t('Try a shorter search or fewer filters.')}<br><button class="btn ghost" id="clearAll">${t('Clear search and filters')}</button></div>`;
+  if (!S.items.length) { main.innerHTML = labelBannerHTML() + `<div class="empty"><strong>${t('Your closet is empty')}</strong>${t('Import your closet file, or add your first item.')}<br><button class="btn" id="goImport">${t('Import closet file')}</button></div>`; $('#goImport').onclick = () => setTab('more'); return; }
+  main.innerHTML = labelBannerHTML() + (list.length ? `<div class="grid">${list.map(cardHTML).join('')}</div>` : `<div class="empty"><strong>${t('Nothing matches')}</strong>${t('Try a shorter search or fewer filters.')}<br><button class="btn ghost" id="clearAll">${t('Clear search and filters')}</button></div>`);
   if (!list.length) $('#clearAll').onclick = () => { clearFilters(); render(); };
   lazyImgs(main);
 }
@@ -336,7 +337,7 @@ function openSheet(title, html, after, opts = {}) {
 function closeSheet() { sheetOpts = {}; $('#sheet').classList.add('hidden'); document.documentElement.classList.remove('locked'); render(); }
 function leaveSheet(toBack) {
   const o = sheetOpts;
-  if (o.dirty && !confirm(t('Leave without saving? What you entered will be lost.'))) return;
+  if (o.dirty && !o.kept?.() && !confirm(t('Leave without saving? What you entered will be lost.'))) return;
   if (toBack && o.back) o.back(); else closeSheet();
 }
 
@@ -396,7 +397,7 @@ function viewer(it, pid) {
   $('#viewer').classList.remove('hidden'); document.documentElement.classList.add('locked');
   const mark = () => {
     $('#viewerCount').textContent = pids.length > 1 ? `${at + 1} / ${pids.length}` : '';
-    $('#viewerCover').style.visibility = pids.length > 1 && coverId(it) !== pids[at] ? 'visible' : 'hidden';
+    $('#viewerCover').style.visibility = it.id && pids.length > 1 && coverId(it) !== pids[at] ? 'visible' : 'hidden';
   };
   pages.scrollLeft = at * pages.clientWidth; mark(); lazyImgs(pages);
   pages.onscroll = () => { const n = Math.round(pages.scrollLeft / pages.clientWidth); if (n !== at && pids[n]) { at = n; mark(); } };
@@ -410,9 +411,11 @@ function closeViewer() {
 /* ---------- forms ---------- */
 const placeSeg = (id, on) => `<div class="seg" id="${id}" role="group">${Object.entries(PLACES).map(([v, l]) => `<button type="button" data-v="${v}" class="${v === on ? 'on' : ''}" aria-pressed="${v === on}">${t(l)}</button>`).join('')}</div>`;
 const saveAction = form => `<button class="textbtn" form="${form}">${t('Save')}</button>`;
-function photoField(btn, box, pids) {
+function photoField(btn, box, pids, onChange = () => {}) {
   $(btn).onclick = async () => { const f = await pickPhotos(); if (!f.length) return; toast(t('Saving photos…')); sheetOpts.dirty = true; pids.push(...await addPhotos(f));
-    if ($(box)) { $(box).innerHTML = pids.map(p => `<img data-pid="${esc(p)}" alt="">`).join(''); lazyImgs($(box)); } };
+    if ($(box)) { draw(); onChange(); } };
+  const draw = () => { $(box).innerHTML = pids.map(p => `<img data-pid="${esc(p)}" alt="">`).join(''); lazyImgs($(box)); };
+  draw();
 }
 function noteForm(it) {
   openSheet(t('Add note'), summaryHTML(it) + `<form class="f" id="nf"><label for="nt">${t('Note')}</label><textarea id="nt" placeholder="${t('What do you think of it?')}"></textarea>
@@ -454,10 +457,12 @@ function tryForm(it, code = '') {
       await saveItem(it); toast(t('Try-on saved')); showItem(it.id); };
   }, { form: true, back: () => showItem(it.id), action: saveAction('tf') });
 }
-function itemForm(it = null, preset = {}) {
+// draft: a photographed label waiting to become this item (label.js). It is saved while typing.
+function itemForm(it = null, preset = {}, draft = null) {
   const isNew = !it; it = it || { id: 'i' + uid(), created: new Date().toISOString(), status: 'Owned', cat: 'Tops', ...preset };
   const mText = Object.entries(it.measurements || {}).map(([k, v]) => `${k}: ${String(v).replace(/\n/g, ' ')}`).join('\n');
-  const pids = []; const place0 = isNew ? herePlace() : placeOf(it); let cat = it.cat, status = it.status, place = place0;
+  const oldPids = isNew ? [] : it.photoIds || [], pids = isNew ? [...(it.photoIds || [])] : [], labelIds = [...(draft ? draft.photoIds : it.labelPhotoIds || [])];
+  const place0 = isNew ? it.place || herePlace() : placeOf(it); let cat = it.cat, status = it.status, place = place0;
   // For labels that print both sizes. Other regions already recorded in labelSizes are kept.
   const otherLabel = () => (it.labelSizes || {})[otherPlace(place)] || '';
   const labelsNow = () => {
@@ -468,7 +473,7 @@ function itemForm(it = null, preset = {}) {
   const val = (id, lbl, v, attrs = '') => `<div><label for="${id}">${t(lbl)}</label><input id="${id}" value="${esc(v || '')}" ${attrs}></div>`;
   const list = (id, key) => `<datalist id="${id}">${[...new Set(S.items.map(i => i[key]).filter(Boolean))].map(b => `<option value="${esc(b)}">`).join('')}</datalist>`;
   openSheet(t(isNew ? 'Add item' : 'Edit item'), `<form class="f" id="if">
-    ${isNew ? `<div class="btnrow even"><button type="button" class="btn ghost" id="iScan">${t('Scan tag')}</button><button type="button" class="btn ghost" id="iPh">${t('Add photos')}</button></div><div id="iExist"></div><div class="thumbs" id="ithumbs"></div>` : ''}
+    ${isNew ? `<div class="btnrow even"><button type="button" class="btn ghost" id="iScan">${t('Scan tag')}</button><button type="button" class="btn ghost" id="iPh">${t('Add photos')}</button></div><button type="button" class="btn wide ghost" id="iLabel">${t('Photograph label')}</button><div id="iLabels"></div><div id="iExist"></div><div class="thumbs" id="ithumbs"></div>` : ''}
     ${val('iName', 'Name', it.name, 'required')}
     <span class="lbl">${t('Tried / bought in')}</span>${placeSeg('iPlace', place)}
     <span class="lbl">${t('Category')}</span>${segHTML('iCat', CATS, cat)}
@@ -477,9 +482,10 @@ function itemForm(it = null, preset = {}) {
     ${val('iBrand', 'Brand', it.brand, 'list="brands"')}${val('iPrice', 'Price', it.price, 'placeholder="NT$790 / $49.90"')}</div>
     <div class="muted sizehint" id="iMatch" aria-live="polite"></div>
     <label for="iCom">${t('Comment')}</label><textarea id="iCom">${esc(it.comment || '')}</textarea>
-    ${isNew ? '' : `<span class="lbl">${t('Photos')}</span><div class="thumbs" id="ithumbs"></div><button type="button" class="btn ghost small" id="iPh">${t('Add photos')}</button>`}
-    <details ${isNew ? '' : 'open'}><summary>${t('More details')}</summary>
-    ${val('iName2', 'Name in the other language', otherName(it.name || ''), `placeholder="${t('中文名稱 or English name')}"`)}
+    ${isNew ? '' : `<span class="lbl">${t('Photos')}</span><div class="thumbs" id="ithumbs"></div><button type="button" class="btn ghost small" id="iPh">${t('Add photos')}</button>
+    <span class="lbl">${t('Label')}</span><div id="iLabels"></div><button type="button" class="btn ghost small" id="iLabel">${t('Photograph label')}</button>`}
+    <details ${isNew && !draft ? '' : 'open'}><summary>${t('More details')}</summary>
+    ${val('iName2', 'Name in the other language', draft?.name2 || otherName(it.name || ''), `placeholder="${t('中文名稱 or English name')}"`)}
     ${val('iSize2', 'Size on the label for the other place', otherLabel(), `placeholder="${t('Only if the label prints both')}"`)}
     <div class="two">${val('iType', 'Type', it.type, 'list="types"')}${val('iLoc', 'Where', it.location, `placeholder="${t('Home / US')}"`)}
     ${val('iPn', 'Product no.', it.productNo)}${val('iDate', 'Date', it.date, 'type="date"')}</div>
@@ -489,36 +495,63 @@ function itemForm(it = null, preset = {}) {
     ${val('iUrl', 'Link', it.url)}</details>
     <button class="btn wide save">${t('Save item')}</button>
     ${list('brands', 'brand')}${list('types', 'type')}</form>`, () => {
-    const showMatch = () => { $('#iMatch').textContent = matchFor({ ...it, cat, brand: $('#iBrand').value, name: $('#iName').value, size: $('#iSize').value, labelSizes: labelsNow() }, $('#iSize').value, place, uiLang()); };
-    // The label box is about the other place, so it changes along with the place.
-    bindSeg('iPlace', v => { place = v; sheetOpts.dirty = true; $('#iSize2').value = otherLabel(); showMatch(); });
-    $('#if').addEventListener('input', showMatch); showMatch();
-    bindSeg('iCat', v => { cat = v; sheetOpts.dirty = true; showMatch(); }); bindSeg('iSt', v => { status = v; sheetOpts.dirty = true; });
-    photoField('#iPh', '#ithumbs', pids);
-    if (isNew) $('#iScan').onclick = () => scan(t('Scan tag for new item'), code => {
-      $('#iBc').value = [$('#iBc').value, code].filter(Boolean).join(', '); sheetOpts.dirty = true;
-      if (digitsOf(code).length <= 8) $('#iPn').value = digitsOf(code);
-      const ex = findByCode(code);
-      $('#iExist').innerHTML = ex.length ? `<div class="summary warn"><b>${t('You already have this.')}</b> ${t('Tap it to open it, or keep going to add a new item.')}</div>` + ex.slice(0, 3).map(e => `<div data-open="${esc(e.id)}">${summaryHTML(e)}</div>`).join('') : `<div class="summary">${t('Tag {code} added.', { code: esc(code) })}</div>`;
-      $$('#iExist [data-open]').forEach(d => d.onclick = () => showItem(d.dataset.open)); lazyImgs($('#iExist'));
-    }, true);
-    $('#if').onsubmit = async e => { e.preventDefault();
+    const read = () => {
       // An untouched measurements box keeps the stored values, so multi-line ones aren't flattened.
       let meas = it.measurements || {};
       if ($('#iMeas').value !== mText) { meas = {}; $('#iMeas').value.split('\n').forEach(l => { const i = l.search(/[:：]/); if (i > 0) meas[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }); }
-      if (isNew || place !== place0) it.place = place;
-      Object.assign(it, { name: $('#iName').value.trim(), cat, status, brand: $('#iBrand').value.trim(), productNo: $('#iPn').value.trim(),
+      return { name: $('#iName').value.trim(), cat, status, brand: $('#iBrand').value.trim(), productNo: $('#iPn').value.trim(),
         size: $('#iSize').value.trim(), color: $('#iColor').value.trim(), price: $('#iPrice').value.trim(), location: $('#iLoc').value.trim(), type: $('#iType').value.trim(),
         date: $('#iDate').value, material: $('#iMat').value.trim(), comment: $('#iCom').value.trim(), measurements: meas, url: $('#iUrl').value.trim(),
-        labelSizes: labelsNow(), barcodes: $('#iBc').value.split(',').map(s => s.trim()).filter(Boolean), photoIds: [...pids, ...(it.photoIds || [])] });
+        labelSizes: labelsNow(), barcodes: $('#iBc').value.split(',').map(s => s.trim()).filter(Boolean), photoIds: [...pids, ...oldPids], ...(isNew || place !== place0 ? { place } : {}) };
+    };
+    const keepDraft = () => { if (!draft || !S.labels.includes(draft)) return; draft.fields = { ...draft.fields, ...read() }; draft.name2 = $('#iName2').value.trim(); return saveLabels(); };
+    const showMatch = () => { $('#iMatch').textContent = matchFor({ ...it, ...read() }, $('#iSize').value, place, uiLang()); };
+    const changed = () => { sheetOpts.dirty = true; showMatch(); keepDraft(); };
+    $('#if').oninput = () => { showMatch(); keepDraft(); }; showMatch();
+    // The label box is about the other place, so it changes along with the place.
+    bindSeg('iPlace', v => { place = v; $('#iSize2').value = otherLabel(); changed(); });
+    bindSeg('iCat', v => { cat = v; changed(); }); bindSeg('iSt', v => { status = v; changed(); });
+    photoField('#iPh', '#ithumbs', pids, changed);
+    const drawLabels = () => {
+      $('#iLabels').innerHTML = labelStripHTML(labelIds) + (draft ? `<p class="muted small-text">${t('Copy the brand, size, material and product number from the label. Tap a photo to enlarge it. Uniqlo labels show the 6-digit product number.')}</p>` : '');
+      bindLabelStrip($('#iLabels'), labelIds);
+      if (draft) { $('#if details').open = true; $('#sheetBack').textContent = t('Close'); }
+    };
+    drawLabels();
+    const sameProduct = no => { const d = digitsOf(no); return d.length < 6 ? [] : S.items.filter(x => x.id !== it.id && digitsOf(x.productNo).slice(-6) === d.slice(-6)); };
+    const showExisting = (ex, none = '') => {
+      $('#iExist').innerHTML = ex.length ? `<div class="summary warn"><b>${t('You already have this.')}</b> ${t('Tap it to open it, or keep going to add a new item.')}</div>` + ex.slice(0, 3).map(e => `<div data-open="${esc(e.id)}">${summaryHTML(e)}</div>${draft ? `<button type="button" class="btn wide" data-attach="${esc(e.id)}">${t('Add label to this item')}</button>` : ''}`).join('') : none;
+      $$('#iExist [data-open]').forEach(d => d.onclick = () => showItem(d.dataset.open)); lazyImgs($('#iExist'));
+      $$('#iExist [data-attach]').forEach(b => b.onclick = () => addLabelTo(S.byId.get(b.dataset.attach), draft));
+    };
+    const addLabel = async () => {
+      const ids = await takeLabelPhotos(); if (!ids.length) return;
+      labelIds.push(...ids);
+      if (isNew && !draft) draft = await newLabelDraft(labelIds); else if (draft) draft.photoIds = labelIds;
+      if (!$('#if')) return saveLabels();
+      changed(); drawLabels(); if (isNew) showExisting(sameProduct($('#iPn').value));
+    };
+    $('#iLabel').onclick = addLabel;
+    if (isNew) {
+      $('#iPn').onchange = () => showExisting(sameProduct($('#iPn').value));
+      if (draft) showExisting(sameProduct(it.productNo));
+      $('#iScan').onclick = () => scan(t('Scan tag for new item'), code => {
+        $('#iBc').value = [$('#iBc').value, code].filter(Boolean).join(', ');
+        if (digitsOf(code).length <= 8) $('#iPn').value = digitsOf(code);
+        changed(); showExisting(findByCode(code), `<div class="summary">${t('Tag {code} added.', { code: esc(code) })}</div>`);
+      }, addLabel);
+    }
+    $('#if').onsubmit = async e => { e.preventDefault();
+      Object.assign(it, read()); if (labelIds.length) it.labelPhotoIds = labelIds;
       setOtherName(it.name, $('#iName2').value.trim()); await saveTranslations();
-      await saveItem(it); toast(t('Item saved')); showItem(it.id); };
-  }, { form: true, back: isNew ? null : () => showItem(it.id), action: saveAction('if') });
+      await saveItem(it); if (draft) await removeLabelDraft(draft); toast(t('Item saved')); showItem(it.id); };
+  }, { form: true, back: isNew ? null : () => showItem(it.id), action: saveAction('if'), kept: () => !!draft });
 }
 
 /* ---------- scanner ---------- */
 let qr = null;
-async function scan(title, onCode, keepSheet = false) {
+// onLabel: what the "photograph the label" button does; the button is hidden without it.
+async function scan(title, onCode, onLabel = null) {
   $('#scanTitle').textContent = title; $('#scanner').classList.remove('hidden'); $('#manualCode').value = '';
   let done = false;
   const finish = async code => {
@@ -529,7 +562,10 @@ async function scan(title, onCode, keepSheet = false) {
     onCode(String(code).trim());
   };
   $('#manualForm').onsubmit = e => { e.preventDefault(); const v = $('#manualCode').value.trim(); if (v) finish(v); };
-  $('#scanClose').onclick = async () => { done = true; try { if (qr) { await qr.stop(); qr.clear(); } } catch (_) {} qr = null; $('#scanner').classList.add('hidden'); };
+  const close = async () => { done = true; try { if (qr) { await qr.stop(); qr.clear(); } } catch (_) {} qr = null; $('#scanner').classList.add('hidden'); };
+  $('#scanClose').onclick = close;
+  // Open the photo picker first: iOS allows it only directly after a tap.
+  $('#scanLabel').classList.toggle('hidden', !onLabel); $('#scanLabel').onclick = () => { onLabel(); close(); };
   if (!window.Html5Qrcode) { $('#scanHint').textContent = t("The camera scanner isn't available. Type the code below."); return; }
   try {
     const F = Html5QrcodeSupportedFormats;
@@ -561,7 +597,7 @@ function scanFind() {
     const m = findByCode(code);
     if (m.length === 1) return showItem(m[0].id);
     resultsSheet(t('Scan results'), code, m, it => showItem(it.id));
-  });
+  }, scanLabel);
 }
 function scanLog() {
   scan(t('Scan to log a try-on'), code => {
@@ -572,7 +608,7 @@ function scanLog() {
     });
     if (m.length === 1) return act(m[0]);
     resultsSheet(t('Which item is this?'), code, m, act, m.length ? '' : `<p class="muted">${t('New tag. Pick the item it belongs to, and next time this tag finds it. Or add a new item.')}</p>`);
-  });
+  }, scanLabel);
 }
 
 /* ---------- backup format: "CLOSET01" + u32 headerLen + header JSON + blobs ---------- */
@@ -586,7 +622,7 @@ async function exportBackup() {
     const t = [off, p.thumb.size]; parts.push(p.thumb); off += p.thumb.size;
     meta.push({ id: p.id, time: p.time, caption: p.caption, full: f, thumb: t });
   }
-  const header = new TextEncoder().encode(JSON.stringify({ v: 1, exported: new Date().toISOString(), items, photos: meta, tr: Lang.tr }));
+  const header = new TextEncoder().encode(JSON.stringify({ v: 1, exported: new Date().toISOString(), items, photos: meta, tr: Lang.tr, labels: S.labels }));
   const len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, header.length);
   const blob = new Blob([new TextEncoder().encode('CLOSET01'), len, header, ...parts], { type: 'application/octet-stream' });
   const name = `closet-backup-${today()}.closet`;
@@ -620,7 +656,7 @@ async function importFile() {
     step(t('Saving items…'));
     await putMany('items', h.items);
     const words = mergeTranslations(h.tr); if (words) await saveTranslations();
-    await loadAll(); urlCache.clear();
+    await loadAll(); await mergeLabels(h.labels); urlCache.clear();
     step(''); toast(h.items.length || !words ? t('Imported {n} items, {p} photos', { n: h.items.length, p: n }) : t('Added {n} translations', { n: words })); setTab('closet');
   } catch (e) {
     step(t('Import failed: {why}', { why: e && e.message || e }));
@@ -639,7 +675,7 @@ async function boot() {
   $('#filters').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (e.target.closest('#openFilters')) return filterSheet(); if (!b) return;
     const g = b.dataset.g, v = b.dataset.v; S[g] = g === 'status' && S[g] === v ? 'All' : v; window.scrollTo(0, 0); render(); });
   const openPhoto = e => { const p = e.target.closest('[data-photo]'); if (p) viewer(S.byId.get(p.closest('[data-of]').dataset.of), p.dataset.photo); return !!p; };
-  $('#main').addEventListener('click', e => { if (openPhoto(e)) return; const c = e.target.closest('[data-id]'); if (c) showItem(c.dataset.id); });
+  $('#main').addEventListener('click', e => { if (openPhoto(e)) return; if (e.target.closest('#labelBar')) return labelsSheet(); const c = e.target.closest('[data-id]'); if (c) showItem(c.dataset.id); });
   $('#sheetBody').addEventListener('click', openPhoto);
   $('#sheetBack').onclick = () => leaveSheet(true);
   $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') leaveSheet(false); });
