@@ -66,12 +66,13 @@ const comboText = (size, color) => [sizeText(size), color].filter(Boolean).join(
 const tryColor = (it, x) => valueIn(langFor(tryPlace(it, x)), 'color', x.color);
 const notesOn = (it, x) => (it.notes || []).filter(n => n.tryId === x.id);
 const looseNotes = it => (it.notes || []).filter(n => !(it.tries || []).some(x => x.id === n.tryId));
-const noteHTML = (text, date) => `<div class="note">${esc(showNote(text))}${date ? ` <span class="muted small-text">${esc(dateText(date))}</span>` : ''}</div>`;
+const noteHTML = (text, date, after = '') => `<div class="note">${esc(showNote(text))}${date ? ` <span class="muted small-text">${esc(dateText(date))}</span>` : ''}${after}</div>`;
 // The comment and the photos of a try-on. In a mixed one, each comment stands under its own photo.
-function tryBodyHTML(it, x) {
+// editable: with a button to edit each added note, on the item's page.
+function tryBodyHTML(it, x, editable = false) {
   const mixed = isMixed(x), note = mixed ? restOfNote(x) : x.note, pids = x.photoIds || [];
   const photo = p => mixed ? `<figure>${photoBtn(p)}<figcaption>${esc(photoNote(x, p))}</figcaption></figure>` : photoBtn(p);
-  return `${note ? noteHTML(note) : ''}${notesOn(it, x).map(n => noteHTML(n.text, n.date)).join('')}
+  return `${note ? noteHTML(note) : ''}${notesOn(it, x).map(n => noteHTML(n.text, n.date, editable ? noteBtn(it, n) : '')).join('')}
     ${pids.length ? `<div class="strip" data-of="${esc(it.id)}">${pids.map(photo).join('')}</div>` : ''}`;
 }
 const sortAskHTML = () => `<div class="summary warn"><b>${t('These photos may show more than one size.')}</b><div class="small-text">${t('Your comments name different sizes. Check a suggested split.')}</div><button type="button" class="btn" data-sort>${t('Sort these photos')}</button></div>`;
@@ -82,7 +83,7 @@ function comboHTML(it, x) {
   return `<section class="combo" data-try="${esc(x.id)}"><div class="combohead">${sticker(x.size)}<span><b>${esc(tryColor(it, x) || (x.size ? t('No color noted') : t('No size or color noted')))}</b><span class="muted small-text">${esc(line)}</span></span>
       <button type="button" class="textbtn" data-sort>${t('Edit')}</button></div>
     ${mixed ? sortAskHTML() : ''}
-    ${tryBodyHTML(it, x)}</section>`;
+    ${tryBodyHTML(it, x, true)}</section>`;
 }
 function bindCombos(it) {
   $$('.combo[data-try]').forEach(box => $$('[data-sort]', box).forEach(b => b.onclick = () => sortSheet(it, it.tries.find(x => x.id === box.dataset.try))));
@@ -109,7 +110,7 @@ function aboutPickHTML(it) {
 
 /* ---------- editing and splitting a try-on ---------- */
 function sortSheet(it, x) {
-  const mixed = isMixed(x);
+  const mixed = isMixed(x), day = localStamp(x.date).slice(0, 10); let place = tryPlace(it, x);
   let parts = mixed ? suggestParts(x) : [{ size: x.size || '', color: x.color || '', note: x.note || '', photoIds: [...(x.photoIds || [])], guess: [] }];
   const blank = () => ({ size: '', color: x.color || '', note: '', photoIds: [], guess: [] });
   const title = (g, i) => `${i + 1}: ${comboText(g.size, g.color) || t('no size yet')}`;
@@ -122,7 +123,9 @@ function sortSheet(it, x) {
   openSheet(t(mixed ? 'Sort photos' : 'Edit try-on'), `<form class="f" id="sf">
     <p class="muted small-text hint">${t(mixed ? 'This split is a suggestion from your comments and the times of the photos. Nothing changes until you save.' : 'If the photos show another size or color, move them to a new group.')}</p>
     <div id="sParts"></div><button type="button" class="btn wide ghost" id="sAdd">${t('Add another size or color')}</button>
-    <button class="btn wide save">${t('Save')}</button></form>`, () => {
+    <div class="two"><div><label for="sDate">${t('Date')}</label><input id="sDate" type="date" value="${esc(day)}"></div><div><label for="sPrice">${t('Price')}</label><input id="sPrice" autocomplete="off" value="${esc(x.price || '')}"></div></div>
+    <span class="lbl">${t('Tried in')}</span>${placeSeg('sPlace', place)}
+    <button class="btn wide save">${t('Save')}</button></form><button type="button" class="btn small danger wide pieceadd" id="sDel">${t('Delete try-on')}</button>`, () => {
     const box = $('#sParts');
     const draw = () => {
       const at = $$('.strip', box).map(s => [s.closest('[data-part]').dataset.part, s.scrollLeft]);
@@ -150,7 +153,16 @@ function sortSheet(it, x) {
       $('[data-k=size]', e.target.closest('[data-part]')).value = g.size; retitle();
     };
     $('#sAdd').onclick = () => { parts.push(blank()); sheetOpts.dirty = true; draw(); $(`#ps${parts.length - 1}`).focus(); };
-    $('#sf').onsubmit = async e => { e.preventDefault(); await splitTry(it, x, parts); toast(t('Saved')); showItem(it.id); };
+    $('#sf').onsubmit = async e => { e.preventDefault(); 
+      const date = $('#sDate').value, price = $('#sPrice').value.trim();
+      Object.assign(x, date !== day ? { date } : {}, price !== (x.price || '') ? { price } : {}, place !== tryPlace(it, x) || price !== (x.price || '') ? { place } : {});
+      await splitTry(it, x, parts); toast(t('Saved')); showItem(it.id); };
+    bindSeg('sPlace', v => { place = v; sheetOpts.dirty = true; });
+    $('#sDel').onclick = async () => {
+      if (!confirm(t(x.photoIds?.length ? 'Delete this try-on? Its photos stay on the item.' : 'Delete this try-on?'))) return;
+      it.photoIds = [...new Set([...(it.photoIds || []), ...(x.photoIds || [])])]; it.tries = it.tries.filter(y => y !== x);
+      await saveItem(it); toast(t('Try-on deleted')); showItem(it.id);
+    };
     draw();
   }, { form: true, back: () => showItem(it.id), action: saveAction('sf') });
 }

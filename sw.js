@@ -1,5 +1,5 @@
-const V='closet-v28';
-const FILES=['./','index.html','styles.css','lang.js','pending.js','units.js','types.js','returned.js','models.js','groups.js','sizes.js','label.js','private.js','location.js','review.js','marks.js','pieces.js','tries.js','app.js','manifest.webmanifest','vendor/html5-qrcode.min.js','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png'];
+const V='closet-v29';
+const FILES=['./','index.html','styles.css','lang.js','pending.js','units.js','types.js','returned.js','models.js','groups.js','sizes.js','label.js','private.js','location.js','review.js','marks.js','pieces.js','tries.js','edit.js','app.js','manifest.webmanifest','vendor/html5-qrcode.min.js','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)));self.skipWaiting();});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))));self.clients.claim();});
 // Network first, so a new version shows as soon as you're online; the cached copy keeps it working offline.
