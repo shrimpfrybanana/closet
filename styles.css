@@ -61,7 +61,7 @@ main{padding:12px 16px calc(104px + var(--safe-b))}
 .nm{font-weight:600;font-size:15px;line-height:1.3;margin-top:7px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .sub{display:block;font-size:13px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .badge{display:inline-block;font-size:12px;font-weight:600;line-height:22px;padding:0 8px;border-radius:6px;color:#fff;background:var(--tried)}
-.badge.Wishlist{background:var(--wish)} .badge.Recycled{background:#a8322d} .badge.Owned{background:#2f4b8f}
+.badge.Wishlist{background:var(--wish)} .badge.Recycled{background:#a8322d} .badge.Returned{background:#5b4a8a} .badge.Owned{background:#2f4b8f}
 .ph .badge{position:absolute;left:8px;top:8px}
 
 /* The size sticker, like the clear strip on new clothes. Used wherever a size appears. */
@@ -122,6 +122,8 @@ h2{font-size:23px;font-weight:700;letter-spacing:-.4px;margin:0;line-height:1.25
 .quote{margin:12px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--panel);border-radius:12px;padding:3px;margin:14px 0}
 .seg button{border:0;background:none;border-radius:9px;min-height:42px;padding:0 4px;font-size:14px;font-weight:550;color:var(--muted);line-height:1.15}
+/* Five statuses: each button as wide as its word needs, so none breaks on a narrow phone. */
+.seg:has(> :nth-child(5)){grid-auto-columns:auto} .seg:has(> :nth-child(5)) button{font-size:clamp(12px,3.6vw,14px);padding:0 2px;white-space:nowrap}
 .seg button.on{background:var(--seg-on);color:var(--ink);font-weight:700;box-shadow:0 0 0 1px var(--line)}
 .kv{display:grid;grid-template-columns:minmax(92px,auto) 1fr;margin:0}
 .kv dt,.kv dd{padding:9px 0;border-bottom:1px solid var(--line)}

@@ -14,7 +14,7 @@ function restoreItems(copies) {
 async function changeItems(items, change) {
   const before = [], after = [];
   for (const it of items) {
-    const was = structuredClone(storedItem(it)); it.place = placeOf(it); change(it);
+    const was = structuredClone(storedItem(it)); it.place = placeOf(it); change(it); keepReturned(it);
     if (JSON.stringify({ ...was, place: it.place }) === JSON.stringify(storedItem(it)) && placeOf(was) === it.place) restoreItems([was]); else { before.push(was); after.push(it); }
   }
   try { if (after.length) await putMany('items', after.map(storedItem)); } catch (e) { restoreItems(before); throw e; }

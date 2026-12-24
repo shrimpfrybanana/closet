@@ -3,7 +3,7 @@
    Items still saved that way get their real type when they are loaded; the saved copy changes the next time the item is saved. */
 'use strict';
 const TYPES = {
-  Tops: ['Short sleeve', 'Long sleeve', 'Jacket', 'Dress'],
+  Tops: ['Short sleeve', 'Long sleeve', 'Sleeveless', 'Jacket', 'Dress'],
   Bottoms: ['Long pants', 'Cropped pants', 'Shorts', 'Skirt', 'Leggings', 'Underwear'],
   Others: ['Bra', 'Socks', 'Shoes', 'Gloves', 'Bag'],
 };

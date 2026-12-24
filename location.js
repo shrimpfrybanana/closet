@@ -15,10 +15,10 @@ const PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-
 
 // Every place an item's pieces are in. '' stands for a piece without one.
 const locsOf = it => hasPieces(it) ? [...new Map(it.pieces.map(p => [locKey(p.location), (p.location || '').trim()])).values()] : [(it.location || '').trim()];
-// Every place in use, the one with the most pieces first. "home" and "Home" are one place. Recycled pieces are no longer there.
+// Every place in use, the one with the most pieces first. "home" and "Home" are one place. Recycled and returned pieces are no longer there.
 function locList() {
   const m = new Map();
-  S.items.forEach(it => piecesOf(it).forEach(p => { const name = (p.location || '').trim(), k = locKey(name); if (!k) return; const e = m.get(k) || m.set(k, { k, name, n: 0 }).get(k); if (it.status !== 'Recycled') e.n += p.n; }));
+  S.items.forEach(it => piecesOf(it).forEach(p => { const name = (p.location || '').trim(), k = locKey(name); if (!k) return; const e = m.get(k) || m.set(k, { k, name, n: 0 }).get(k); if (!['Recycled', 'Returned'].includes(it.status)) e.n += p.n; }));
   return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
 }
 // What was typed, in the spelling already used for that place, in either language.
