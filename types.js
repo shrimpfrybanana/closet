@@ -1,0 +1,69 @@
+/* Kinds of clothing inside each category, and corrections to items that arrive as a file.
+   Long sleeves and long trousers used to share the type "Long" (and short ones "Short"), so filtering by type mixed them.
+   Items still saved that way get their real type when they are loaded; the saved copy changes the next time the item is saved. */
+'use strict';
+const TYPES = {
+  Tops: ['Short sleeve', 'Long sleeve', 'Jacket', 'Dress'],
+  Bottoms: ['Long pants', 'Cropped pants', 'Shorts', 'Skirt', 'Leggings', 'Underwear'],
+  Others: ['Bra', 'Socks', 'Shoes', 'Gloves', 'Bag'],
+};
+Object.assign(ZH, {
+  'No type yet': '尚未分類', 'Corrected {n} items': '已修正 {n} 件', 'Nothing to correct': '沒有需要修正的項目',
+});
+Object.assign(WORDS, {
+  'Short sleeve': '短袖', 'Long sleeve': '長袖', 'Dress': '洋裝',
+  'Long pants': '長褲', 'Cropped pants': '中長褲', 'Shorts': '短褲', 'Skirt': '裙子', 'Leggings': '內搭褲／緊身褲',
+  'Gloves': '手套', 'Bag': '包包',
+});
+
+const OLD_TYPES = { 'Tops:Short': 'Short sleeve', 'Tops:Long': 'Long sleeve', 'Bottoms:Short': 'Shorts', 'Bottoms:Mid': 'Cropped pants', 'Bottoms:Long': 'Long pants' };
+function cleanType(it) {
+  const type = OLD_TYPES[`${it.cat}:${it.type}`];
+  if (!type) return it.type || '';
+  if (type !== 'Long pants') return type;
+  if (/legging|tights|緊身褲|內搭褲/i.test(it.name || '')) return 'Leggings';
+  return /\bskirt|裙/i.test(it.name || '') && !/褲裙/.test(it.name) ? 'Skirt' : type;
+}
+
+/* ---------- choosing a type ---------- */
+// The types in use among these items, in the order above; types typed by hand come last.
+function typesIn(items) {
+  const used = new Set(items.map(i => i.type).filter(Boolean)), known = Object.values(TYPES).flat();
+  return [...known.filter(y => used.has(y)), ...[...used].filter(y => !known.includes(y)).sort()];
+}
+const typeLabel = y => valueIn(uiLang(), 'type', y);
+// Shown under the category once one is picked.
+function typeChipsHTML() {
+  if (S.cat === 'All') return '';
+  const pool = S.items.filter(it => matches(it, 'type')), types = typesIn(pool);
+  if (S.type !== 'All' && !types.includes(S.type)) types.push(S.type);
+  return types.length ? `<div class="chips types">${types.map(y => `<button class="chip ${S.type === y ? 'on' : ''}" data-g="type" data-v="${esc(y)}" aria-pressed="${S.type === y}"><span>${esc(typeLabel(y))}</span><span class="n">${pool.filter(i => i.type === y).length}</span></button>`).join('')}</div>` : '';
+}
+function typeOptionsHTML(cat, type) {
+  const list = [...TYPES[cat] || []];
+  if (type && !list.includes(type)) list.push(type);
+  return `<option value="">${t('No type yet')}</option>` + list.map(y => `<option value="${esc(y)}" ${y === type ? 'selected' : ''}>${esc(typeLabel(y))}</option>`).join('');
+}
+
+/* ---------- corrections from a file ----------
+   header.fixes: { set: [{ id, field, from, to }], photos: [{ photo, from: [item id, try-on id], to: [item id, try-on id] }] }
+   A value changes only while it is still the one that was checked, so anything edited since then stays as the user left it. */
+async function applyFixes(fixes) {
+  const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? ''), changed = new Set();
+  for (const { id, field, tryId, from, to } of fixes?.set || []) {
+    const it = S.byId.get(id), x = tryId ? it?.tries?.find(y => y.id === tryId) : it;
+    if (!x || same(x[field], to)) continue;
+    if (same(x[field], from) || (field === 'type' && same(x.type, cleanType({ ...it, type: from })))) { x[field] = to; changed.add(it); }
+  }
+  for (const { photo, from, to } of fixes?.photos || []) {
+    const find = ([id, tryId]) => S.byId.get(id)?.tries?.find(y => y.id === tryId), a = find(from), b = find(to);
+    if (!a?.photoIds?.includes(photo) || !b) continue;
+    a.photoIds = a.photoIds.filter(p => p !== photo);
+    b.photoIds = [...new Set([...(b.photoIds || []), photo])];
+    changed.add(S.byId.get(from[0])).add(S.byId.get(to[0]));
+  }
+  // "updated" is left alone: a correction shouldn't move an item to the top of "Newest first".
+  await putMany('items', [...changed].map(storedItem));
+  changed.forEach(indexItem);
+  return changed.size;
+}

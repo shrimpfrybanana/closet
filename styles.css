@@ -41,6 +41,7 @@ h1{font-size:30px;line-height:36px;margin:0;letter-spacing:-.6px;font-weight:750
 .cats button.on{color:var(--ink);box-shadow:inset 0 -3px 0 var(--accent)}
 .cats button:focus-visible,.chips button:focus-visible{outline-offset:-3px}
 .chips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:8px 16px;scrollbar-width:none}
+.chips.types{padding-bottom:0}
 .chips::-webkit-scrollbar,.cats::-webkit-scrollbar,.gallery::-webkit-scrollbar,.strip::-webkit-scrollbar,.pages::-webkit-scrollbar{display:none}
 .chip{border:0;background:var(--panel);border-radius:10px;padding:0 12px;min-height:36px;white-space:nowrap;font-size:14px;font-weight:500;display:inline-flex;align-items:center;gap:6px}
 .chip .n{color:var(--muted);font-variant-numeric:tabular-nums}
