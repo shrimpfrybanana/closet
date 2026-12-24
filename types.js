@@ -58,6 +58,7 @@ async function applyFixes(fixes) {
     // Sorting a try-on by size can have put the photo in another try-on of the same item.
     const a = from[0] === to[0] ? find(from) : S.byId.get(from[0])?.tries?.find(y => y.photoIds?.includes(photo));
     if (!a?.photoIds?.includes(photo) || !b) continue;
+    await keepHidden([photo]);
     a.photoIds = a.photoIds.filter(p => p !== photo);
     b.photoIds = [...new Set([...(b.photoIds || []), photo])];
     changed.add(S.byId.get(from[0])).add(S.byId.get(to[0]));

@@ -27,10 +27,10 @@ function reviewChipHTML() {
   const n = S.items.filter(it => matches(it, 'review') && needsReview(it)).length, on = S.review !== 'All';
   return n || on ? `<button class="chip ${on ? 'on' : ''}" data-g="review" data-v="yes" aria-pressed="${on}"><span>${t('Needs review')}</span><span class="n">${n}</span></button>` : '';
 }
-// Shown above the list. Hidden items are counted here because the chip leaves them out.
+// Shown above the list. A question about a hidden photo can't be answered without seeing it.
 function reviewHintHTML() {
-  const hidden = S.showPrivate ? 0 : S.items.filter(it => matches(it, 'private') && needsReview(it)).length;
-  return `<p class="muted small-text hint">${t('Answer each question here. Nothing changes until you do.')}</p>${hidden ? `<div class="hint">${hiddenMatchHTML(hidden)}</div>` : ''}`;
+  const hidden = filtered().some(it => reviewsOf(it).some(r => r.photos?.some(isCovered)));
+  return `<p class="muted small-text hint">${t('Answer each question here. Nothing changes until you do.')}</p>${hidden ? `<div class="summary hiddenhint"><span>${t('Some photos here are hidden.')}</span>${showPhotosBtn()}</div>` : ''}`;
 }
 
 // Where a question says "it is probably this product": its name, a link to compare with, and one tap to accept it.
@@ -110,6 +110,7 @@ async function movePhotos(it, r, to) {
   toast(t('Moved to {name}', { name: show(to, 'name') })); return to.id;
 }
 async function takeOut(it, r) {
+  await keepHidden(r.photos);
   const rest = l => (l || []).filter(p => !r.photos.includes(p));
   it.photoIds = rest(it.photoIds); it.tries = (it.tries || []).map(x => withoutPhotos(x, r.photos)).filter(Boolean);
   if (r.photos.includes(it.cover)) delete it.cover;
@@ -123,7 +124,7 @@ function moveSheet(it, r) {
     $('#mvF').onsubmit = e => e.preventDefault();
     $('#mvQ').oninput = () => {
       const terms = $('#mvQ').value.toLowerCase().split(/\s+/).filter(Boolean);
-      const found = terms.length ? S.items.filter(x => x !== it && (!isHidden(x) || isPrivate(it)) && terms.every(w => x._s.includes(w))).slice(0, 12) : [];
+      const found = terms.length ? S.items.filter(x => x !== it && terms.every(w => x._s.includes(w))).slice(0, 12) : [];
       $('#mvR').innerHTML = found.map(resultHTML).join('') || (terms.length ? `<p class="muted">${t('Nothing in your closet matches.')}</p>` : '');
       lazyImgs($('#mvR')); $$('#mvR .result').forEach(b => b.onclick = async () => showItem(await movePhotos(it, r, S.byId.get(b.dataset.id))));
     };

@@ -39,7 +39,7 @@ function putMany(store, arr) {
 }
 
 /* ---------- state ---------- */
-const S = { items: [], charts: [], caps: {}, byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', match: 'All', review: 'All', loc: 'All', q: '', showPrivate: false };
+const S = { items: [], photoMarks: {}, charts: [], caps: {}, byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', match: 'All', review: 'All', loc: 'All', q: '', showPrivate: false };
 const urlCache = new Map();
 async function photoURL(id, kind = 'thumb') {
   const key = id + ':' + kind;
@@ -50,11 +50,12 @@ async function photoURL(id, kind = 'thumb') {
   urlCache.set(key, u); return u;
 }
 const io = new IntersectionObserver(es => es.forEach(async e => {
-  if (!e.isIntersecting) return; const img = e.target; io.unobserve(img);
+  if (!e.isIntersecting) return; const img = e.target; io.unobserve(img); if (isCovered(img.dataset.pid)) return;
   img.src = await photoURL(img.dataset.pid, img.dataset.kind || 'thumb');
 }), { rootMargin: '400px' });
 // Photos already loaded once are shown straight away, so returning to a list doesn't flicker.
 function lazyImgs(root) {
+  coverPhotos(root);
   $$('img[data-pid]:not([src])', root).forEach(i => {
     const u = urlCache.get(i.dataset.pid + ':' + (i.dataset.kind || 'thumb'));
     if (u) i.src = u; else io.observe(i);
@@ -66,7 +67,7 @@ async function loadAll() {
   S.byId = new Map(S.items.map(i => [i.id, i]));
   mergeTranslations((await getOne('meta', 'tr'))?.v);
   S.items.forEach(indexItem);
-  await loadLabels(); await loadModels(); await loadCharts(); await loadCaps();
+  await loadLabels(); await loadModels(); await loadCharts(); await loadCaps(); await loadPhotoMarks();
 }
 function indexItem(it) {
   it.type = cleanType(it);
@@ -75,7 +76,7 @@ function indexItem(it) {
     ...(it.tries || []).flatMap(t => [t.size, t.color, t.note, t.barcode, t.date]),
     ...(it.notes || []).map(n => n.text), ...(it.photoCaptions || []), ...searchWords(it)];
   it._s = parts.filter(Boolean).join(' ').toLowerCase();
-  it._p = looksPrivate(it);
+  it._p = looksPrivate(it); privatePids = null;
   it._t = it.updated || it.created || it.date || '';
 }
 const saveTranslations = () => putOne('meta', { k: 'tr', v: Lang.tr });
@@ -201,7 +202,7 @@ function render() {
 const brandKey = b => (b || '').trim().toLowerCase();
 function matches(it, skip = '') {
   const terms = S.q.toLowerCase().split(/\s+/).filter(Boolean);
-  return (skip === 'private' ? isPrivate(it) : !isHidden(it)) && (skip === 'cat' || S.cat === 'All' || it.cat === S.cat) &&
+  return (skip === 'cat' || S.cat === 'All' || it.cat === S.cat) &&
     (skip === 'status' || S.status === 'All' || it.status === S.status) &&
     (skip === 'match' || S.match === 'All' || !isMatched(it)) &&
     (skip === 'review' || S.review === 'All' || needsReview(it)) &&
@@ -219,7 +220,7 @@ function filtered() {
 // The same brand typed as "UNIQLO" and "Uniqlo" is one choice, shown with its most common spelling.
 function brandList() {
   const m = new Map();
-  visibleItems().forEach(({ brand }) => { const k = brandKey(brand); if (!k) return; const e = m.get(k) || m.set(k, { k, n: 0, names: {} }).get(k); e.n++; e.names[brand.trim()] = (e.names[brand.trim()] || 0) + 1; });
+  S.items.forEach(({ brand }) => { const k = brandKey(brand); if (!k) return; const e = m.get(k) || m.set(k, { k, n: 0, names: {} }).get(k); e.n++; e.names[brand.trim()] = (e.names[brand.trim()] || 0) + 1; });
   return [...m.values()].map(e => ({ k: e.k, n: e.n, name: Object.entries(e.names).sort((a, b) => b[1] - a[1])[0][0] })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
 }
 const moreFilters = () => (S.brand !== 'All') + (S.type !== 'All') + (S.loc !== 'All') + (S.sort !== 'recent');
@@ -236,7 +237,7 @@ function renderFilters() {
   rows.forEach(([c, x]) => { if ($(c)) $(c).scrollLeft = x; });
 }
 function filterSheet() {
-  const types = typesIn(visibleItems().filter(i => S.cat === 'All' || i.cat === S.cat));
+  const types = typesIn(S.items.filter(i => S.cat === 'All' || i.cat === S.cat));
   const opts = (arr, on) => arr.map(([v, l]) => `<option value="${esc(v)}" ${v === on ? 'selected' : ''}>${esc(l)}</option>`).join('');
   const btn = () => { const n = filtered().length; $('#fDone').textContent = n === 1 ? t('Show 1 item') : t('Show {n} items', { n }); };
   openSheet(t('Filter and sort'), `<form class="f" id="ff">
@@ -252,7 +253,7 @@ function filterSheet() {
   }, { action: '<button class="textbtn" id="fReset">' + t('Reset') + '</button>', fit: true });
 }
 function cardHTML(it) {
-  const pid = coverId(it);
+  const pid = cardPhoto(it);
   const size = it.size || triedSizes(it).join(' / ');
   const badge = it.status && it.status !== 'Owned' && S.status === 'All' ? `<span class="badge ${esc(it.status)}">${esc(show(it, 'status'))}</span>` : '';
   const sub = [show(it, 'color') || valueIn(itemLang(it), 'color', (it.tries || []).map(x => x.color).filter(Boolean).pop()), it.brand].filter(Boolean).join(', ');
@@ -271,11 +272,11 @@ function gridHTML(list) {
 function renderCloset() {
   $('#viewTitle').textContent = t('Closet');
   renderFilters();
-  const list = filtered(), total = visibleItems().length;
+  const list = filtered(), total = S.items.length;
   $('#countLabel').textContent = list.length === total ? t('{n} items', { n: list.length }) : t('{n} of {total}', { n: list.length, total });
   const main = $('#main');
   if (!S.items.length) { main.innerHTML = labelBannerHTML() + `<div class="empty"><strong>${t('Your closet is empty')}</strong>${t('Import your closet file, or add your first item.')}<br><button class="btn" id="goImport">${t('Import closet file')}</button></div>`; $('#goImport').onclick = () => setTab('more'); return; }
-  main.innerHTML = labelBannerHTML() + (list.length ? gridHTML(list) : `<div class="empty"><strong>${t(S.review !== 'All' && !S.items.some(needsReview) ? 'All reviewed' : 'Nothing matches')}</strong>${S.review !== 'All' && !S.items.some(needsReview) ? '' : t('Try a shorter search or fewer filters.')}${S.showPrivate ? '' : hiddenMatchHTML(S.items.filter(it => matches(it, 'private')).length)}<br><button class="btn ghost" id="clearAll">${t('Clear search and filters')}</button></div>`);
+  main.innerHTML = labelBannerHTML() + (list.length ? gridHTML(list) : `<div class="empty"><strong>${t(S.review !== 'All' && !S.items.some(needsReview) ? 'All reviewed' : 'Nothing matches')}</strong>${S.review !== 'All' && !S.items.some(needsReview) ? '' : t('Try a shorter search or fewer filters.')}<br><button class="btn ghost" id="clearAll">${t('Clear search and filters')}</button></div>`);
   if (S.review !== 'All') bindReviewList(main);
   if (!list.length) $('#clearAll').onclick = () => { clearFilters(); render(); };
   lazyImgs(main);
@@ -291,7 +292,7 @@ function renderTries() {
   $('#viewTitle').textContent = t('Try-ons');
   const terms = S.q.toLowerCase().split(/\s+/).filter(Boolean);
   const rows = [], found = it => terms.every(w => it._s.includes(w));
-  visibleItems().forEach(it => (it.tries || []).forEach(x => { if (found(it)) rows.push({ it, x, date: x.date }); }));
+  S.items.forEach(it => (it.tries || []).forEach(x => { if (found(it)) rows.push({ it, x, date: x.date }); }));
   rows.sort(newestFirst);
   $('#countLabel').textContent = rows.length === 1 ? t('1 try-on') : t('{n} try-ons', { n: rows.length });
   let html = '', day = null;
@@ -300,7 +301,7 @@ function renderTries() {
     if (d !== day) { day = d; html += `<div class="day">${esc(dateText(x.date, true) || t('No date'))}</div>`; }
     html += tryHTML(it, x);
   }
-  $('#main').innerHTML = html || (S.q ? `<div class="empty"><strong>${t('Nothing matches')}</strong>${t('Try a shorter search.')}${hiddenMatchHTML(S.items.filter(it => isHidden(it) && it.tries?.length && found(it)).length)}</div>` : `<div class="empty"><strong>${t('No try-ons yet')}</strong>${t('In a store, tap the scan button and point it at the tag.')}</div>`);
+  $('#main').innerHTML = html || (S.q ? `<div class="empty"><strong>${t('Nothing matches')}</strong>${t('Try a shorter search.')}</div>` : `<div class="empty"><strong>${t('No try-ons yet')}</strong>${t('In a store, tap the scan button and point it at the tag.')}</div>`);
   lazyImgs($('#main'));
 }
 async function renderMore() {
@@ -373,7 +374,7 @@ function summaryHTML(it) {
   const past = (it.tries || []).slice().sort(newestFirst).slice(0, 6)
     .map(x => `<div class="past">${sticker(x.size)} ${esc([matchFor(it, x.size, tryPlace(it, x)), valueIn(langFor(tryPlace(it, x)), 'color', x.color), dateText(x.date)].filter(Boolean).join(', '))}${x.note ? `<div>${esc(showNote(x.note))}</div>` : ''}</div>`).join('');
   const notes = (it.notes || []).slice(-3).reverse().map(n => `<div class="past">${esc(showNote(n.text))} <span class="muted small-text">${esc(dateText(n.date))}</span></div>`).join('');
-  const pid = !isHidden(it) && coverId(it);
+  const pid = cardPhoto(it);
   return `<div class="summary known">${pid ? `<img data-pid="${esc(pid)}" alt="">` : ''}
     <div><div class="t">${esc(show(it, 'name'))}</div>
     <div class="muted small-text">${esc([show(it, 'status'), it.brand, it.productNo].filter(Boolean).join(', '))}</div>
@@ -384,7 +385,7 @@ function summaryHTML(it) {
 
 function showItem(id) {
   const it = S.byId.get(id); if (!it) return;
-  const cover = coverId(it); const pids = [cover, ...allPhotoIds(it).filter(p => p !== cover)].filter(Boolean);
+  const cover = cardPhoto(it); const pids = [cover, ...allPhotoIds(it).filter(p => p !== cover)].filter(Boolean);
   const m = Object.entries(it.measurements || {}).filter(([, v]) => v);
   const lang = itemLang(it), place = placeOf(it), label = k => tIn(lang, k);
   const kv = [[place === 'TW' ? 'Size in the US' : 'Size in Taiwan', matchFor(it, it.size, place)], ['Brand', it.brand], ['Color', show(it, 'color')], ['Price', money(it.price, place)], ['Type', show(it, 'type')], ['Tried / bought in', label(PLACES[place])],
@@ -436,14 +437,16 @@ function showItem(id) {
 }
 
 /* Full-screen photos: swipe through everything on the item, starting at the one tapped. */
+let markViewer = null; // redraws what surrounds the photo; null while closed
 function viewer(it, pid) {
   const pids = allPhotoIds(it); let at = Math.max(0, pids.indexOf(pid));
   const pages = $('#viewerPages');
   pages.innerHTML = pids.map(p => `<div><img data-pid="${esc(p)}" data-kind="full" alt=""></div>`).join('');
   $('#viewer').classList.remove('hidden'); document.documentElement.classList.add('locked');
-  const mark = () => {
+  const mark = markViewer = () => {
     $('#viewerCount').textContent = pids.length > 1 ? `${at + 1} / ${pids.length}` : '';
-    $('#viewerInfo').innerHTML = it.id ? photoInfoHTML(it, pids[at]) : '';
+    $('#viewerInfo').innerHTML = it.id ? photoInfoHTML(it, pids[at]) + `<div>${photoMarkHTML(pids[at])}</div>` : '';
+    if ($('#viewerMark')) $('#viewerMark').onclick = async () => { await markPhoto(pids[at], !isPrivatePhoto(pids[at])); markViewer?.(); };
     $('#viewerCover').style.visibility = it.id && pids.length > 1 && coverId(it) !== pids[at] ? 'visible' : 'hidden';
   };
   pages.scrollLeft = at * pages.clientWidth; mark(); lazyImgs(pages);
@@ -451,6 +454,7 @@ function viewer(it, pid) {
   $('#viewerCover').onclick = async () => { it.cover = pids[at]; await saveItem(it); mark(); toast(t('Cover photo changed')); };
 }
 function closeViewer() {
+  markViewer = null;
   $('#viewer').classList.add('hidden'); $('#viewerPages').innerHTML = '';
   if ($('#sheet').classList.contains('hidden')) document.documentElement.classList.remove('locked');
 }
@@ -636,7 +640,7 @@ async function scan(title, onCode, onLabel = null) {
       text => finish(text), () => {});
   } catch (err) { $('#scanHint').textContent = t('Camera not available ({why}). Type the code below.', { why: err?.message || err }); }
 }
-const resultHTML = it => `<button type="button" class="result" data-id="${esc(it.id)}">${coverId(it) && !isHidden(it) ? `<img data-pid="${esc(coverId(it))}" alt="">` : '<span class="noimg"></span>'}
+const resultHTML = it => `<button type="button" class="result" data-id="${esc(it.id)}">${cardPhoto(it) ? `<img data-pid="${esc(cardPhoto(it))}" alt="">` : '<span class="noimg"></span>'}
   <span><b>${esc(show(it, 'name'))}</b><br><span class="muted small-text">${esc([show(it, 'status'), it.brand, sizeText(it.size || triedSizes(it).join(' / ')), it.productNo].filter(Boolean).join(', '))}</span></span></button>`;
 function resultsSheet(title, code, list, onPick, extraHTML = '') {
   openSheet(title, `<div class="muted">${t('Code: {code}', { code: esc(code) })}</div>${extraHTML}
@@ -682,7 +686,7 @@ async function exportBackup() {
     const t = [off, p.thumb.size]; parts.push(p.thumb); off += p.thumb.size;
     meta.push({ id: p.id, time: p.time, caption: p.caption, full: f, thumb: t });
   }
-  const header = new TextEncoder().encode(JSON.stringify({ v: 1, exported: new Date().toISOString(), items, photos: meta, tr: Lang.tr, labels: S.labels, models: S.models, marks: S.charts }));
+  const header = new TextEncoder().encode(JSON.stringify({ v: 1, exported: new Date().toISOString(), items, photos: meta, tr: Lang.tr, labels: S.labels, models: S.models, marks: S.charts, photoMarks: S.photoMarks }));
   const len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, header.length);
   const blob = new Blob([new TextEncoder().encode('CLOSET01'), len, header, ...parts], { type: 'application/octet-stream' });
   const name = `closet-backup-${today()}.closet`;
@@ -716,8 +720,8 @@ async function importFile() {
     step(t('Saving items…'));
     await putMany('items', h.items);
     const words = mergeTranslations(h.tr); if (words) await saveTranslations();
-    await loadAll(); if (h.photos.length) await loadCaps(true); await mergeLabels(h.labels); await mergeCharts(h.marks); const models = await mergeModels(h.models), fixed = await applyFixes(h.fixes); urlCache.clear();
-    step(''); toast(h.fixes ? (fixed ? t('Corrected {n} items', { n: fixed }) : t('Nothing to correct')) : models && !h.items.length ? t('Added numbers and sizes for {n} products', { n: models }) : h.items.length || !words ? t('Imported {n} items, {p} photos', { n: h.items.length, p: n }) : t('Added {n} Chinese names', { n: words })); setTab('closet');
+    await loadAll(); if (h.photos.length) await loadCaps(true); await mergeLabels(h.labels); await mergeCharts(h.marks); const marked = await mergePhotoMarks(h.photoMarks); const models = await mergeModels(h.models), fixed = await applyFixes(h.fixes); urlCache.clear();
+    step(''); toast(h.fixes ? (fixed ? t('Corrected {n} items', { n: fixed }) : t('Nothing to correct')) : models && !h.items.length ? t('Added numbers and sizes for {n} products', { n: models }) : marked && !h.items.length && !words ? t('Checked {n} photos', { n: marked }) : h.items.length || !words ? t('Imported {n} items, {p} photos', { n: h.items.length, p: n }) : t('Added {n} Chinese names', { n: words })); setTab('closet');
   } catch (e) {
     step(t('Import failed: {why}', { why: e && e.message || e }));
     alert(t('Import failed: {why}', { why: e && e.message || e }));
