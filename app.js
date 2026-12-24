@@ -256,7 +256,7 @@ function renderCloset() {
 function tryHTML(it, x, inItem) {
   const place = tryPlace(it, x), lang = langFor(place), color = valueIn(lang, 'color', x.color), price = money(x.price, place), date = dateText(x.date);
   const main = inItem ? color || date : valueIn(lang, 'name', it.name);
-  const line = inItem ? [color && date, price] : [color, it.brand, price];
+  const line = [matchFor(it, x.size, place), ...(inItem ? [color && date, price] : [color, it.brand, price])];
   const head = `<span><span class="t">${esc(main)}</span><span class="muted small-text">${esc(line.filter(Boolean).join(', '))}</span></span>${sticker(x.size)}`;
   return `<div class="try">${inItem ? `<div class="tryhead">${head}</div>` : `<button class="tryhead" data-id="${esc(it.id)}">${head}</button>`}
     ${x.note ? `<div class="note">${esc(showNote(x.note))}</div>` : ''}
@@ -295,13 +295,14 @@ async function renderMore() {
     <div class="seg" id="langRow" role="group">${[['place', 'By place'], ['zh', 'All Chinese']].map(([m, l]) => `<button class="${Lang.mode === m ? 'on' : ''}" data-lang="${m}" aria-pressed="${Lang.mode === m}">${t(l)}</button>`).join('')}</div>
     <p class="muted small-text">${t('By place shows each item in the language of where you tried or bought it: Chinese for Taiwan, English for the US.')}</p>
     <h3>${t('In the store')}</h3>
-    <div class="rows"><button class="row" id="scanUq"><span>${t('Scan a tag to open it on Uniqlo')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
+    <div class="rows"><button class="row" id="sizeBtn"><span>${t('Taiwan and US sizes')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="row" id="scanUq"><span>${t('Scan a tag to open it on Uniqlo')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
     <h3>${t('Storage')}</h3>
     <div class="rows">
       <div class="row"><span>${t('Items')}</span><span class="muted">${S.items.length}</span></div>
       <div class="row"><span>${t('Space used')}</span><span class="muted">${est ? (est.usage / 1048576).toFixed(0) + ' MB' : t('Unknown')}</span></div>
       <div class="row"><span>${t('Protected from cleanup')}</span><span class="muted">${persisted ? t('Yes') : t('No, add the app to your Home Screen')}</span></div>
     </div>`;
+  $('#sizeBtn').onclick = () => openSheet(t('Taiwan and US sizes'), sizeGuideHTML());
   $('#bkBtn').onclick = exportBackup;
   $('#impBtn').onclick = importFile;
   $$('#langRow [data-lang]').forEach(b => b.onclick = () => switchLang(b.dataset.lang));
@@ -341,13 +342,13 @@ function leaveSheet(toBack) {
 
 function summaryHTML(it) {
   const past = (it.tries || []).slice().sort(newestFirst).slice(0, 6)
-    .map(x => `<div class="past">${sticker(x.size)} ${esc([valueIn(langFor(tryPlace(it, x)), 'color', x.color), dateText(x.date)].filter(Boolean).join(', '))}${x.note ? `<div>${esc(showNote(x.note))}</div>` : ''}</div>`).join('');
+    .map(x => `<div class="past">${sticker(x.size)} ${esc([matchFor(it, x.size, tryPlace(it, x)), valueIn(langFor(tryPlace(it, x)), 'color', x.color), dateText(x.date)].filter(Boolean).join(', '))}${x.note ? `<div>${esc(showNote(x.note))}</div>` : ''}</div>`).join('');
   const notes = (it.notes || []).slice(-3).reverse().map(n => `<div class="past">${esc(showNote(n.text))} <span class="muted small-text">${esc(dateText(n.date))}</span></div>`).join('');
   const pid = coverId(it);
   return `<div class="summary known">${pid ? `<img data-pid="${esc(pid)}" alt="">` : ''}
     <div><div class="t">${esc(show(it, 'name'))}</div>
     <div class="muted small-text">${esc([show(it, 'status'), it.brand, it.productNo].filter(Boolean).join(', '))}</div>
-    ${it.size ? `<div class="past">${sticker(it.size)} ${esc(show(it, 'color'))}</div>` : ''}
+    ${it.size ? `<div class="past">${sticker(it.size)} ${esc([matchFor(it, it.size, placeOf(it)), show(it, 'color')].filter(Boolean).join(', '))}</div>` : ''}
     ${it.comment ? `<div class="past">${esc(showNote(it.comment))}</div>` : ''}${past}${notes}</div></div>`;
 }
 
@@ -356,7 +357,7 @@ function showItem(id) {
   const cover = coverId(it); const pids = [cover, ...allPhotoIds(it).filter(p => p !== cover)].filter(Boolean);
   const m = Object.entries(it.measurements || {}).filter(([, v]) => v);
   const lang = itemLang(it), place = placeOf(it), label = k => tIn(lang, k);
-  const kv = [['Brand', it.brand], ['Color', show(it, 'color')], ['Price', money(it.price, place)], ['Type', show(it, 'type')], ['Tried / bought in', label(PLACES[place])], ['Where', show(it, 'location')],
+  const kv = [[place === 'TW' ? 'Size in the US' : 'Size in Taiwan', matchFor(it, it.size, place)], ['Brand', it.brand], ['Color', show(it, 'color')], ['Price', money(it.price, place)], ['Type', show(it, 'type')], ['Tried / bought in', label(PLACES[place])], ['Where', show(it, 'location')],
     ['Material', show(it, 'material')], ['Gender', show(it, 'gender')], ['Date', dateText(it.date)], ['Product no.', it.productNo], ['Tag codes', (it.barcodes || []).join('\n')]].filter(([, v]) => v);
   const tries = (it.tries || []).slice().sort(newestFirst);
   const uniqlo = /uniqlo/i.test(it.brand || '');
@@ -427,6 +428,7 @@ function tryForm(it, code = '') {
   openSheet(t('Log try-on'), summaryHTML(it) + `<form class="f" id="tf">
     <label for="ts">${t('Size tried')}</label><input id="ts" autocomplete="off" placeholder="${t('Tap a size or type one')}">
     <div class="picks" id="tsPick">${SIZES.map(s => `<button type="button" class="chip" data-v="${s}">${s}</button>`).join('')}</div>
+    <div class="muted sizehint" id="tsMatch" aria-live="polite"></div>
     <label for="tn">${t('How did it fit?')}</label><textarea id="tn" placeholder="${t('Fit, length, fabric, verdict')}"></textarea>
     <div class="picks" id="tnPick">${FITS.map(s => `<button type="button" class="chip" data-v="${esc(t(s))}">${esc(t(s))}</button>`).join('')}</div>
     <span class="lbl">${t('Photos')}</span><div class="thumbs" id="tthumbs"></div><button type="button" class="btn ghost small" id="tph">${t('Add photos')}</button>
@@ -435,11 +437,14 @@ function tryForm(it, code = '') {
     <span class="lbl">${t('Tried in')}</span>${placeSeg('tpl', place)}
     <span class="lbl">${t('Status')}</span>${segHTML('tst', STATUSES, status)}
     <button class="btn wide save">${t('Save try-on')}</button></form>`, () => {
-    const mark = () => $$('#tsPick button').forEach(b => b.classList.toggle('on', b.dataset.v === $('#ts').value.trim().toUpperCase()));
+    const mark = () => {
+      $$('#tsPick button').forEach(b => b.classList.toggle('on', b.dataset.v === $('#ts').value.trim().toUpperCase()));
+      $('#tsMatch').textContent = matchFor(it, $('#ts').value, place, uiLang());
+    };
     $('#ts').oninput = mark;
     $$('#tsPick button').forEach(b => b.onclick = () => { $('#ts').value = $('#ts').value === b.dataset.v ? '' : b.dataset.v; sheetOpts.dirty = true; mark(); });
     $$('#tnPick button').forEach(b => b.onclick = () => { const n = $('#tn'); n.value = [n.value.trim(), b.dataset.v].filter(Boolean).join(', '); sheetOpts.dirty = true; });
-    bindSeg('tpl', v => { place = v; sheetOpts.dirty = true; });
+    bindSeg('tpl', v => { place = v; sheetOpts.dirty = true; mark(); });
     bindSeg('tst', v => { status = v; sheetOpts.dirty = true; });
     photoField('#tph', '#tthumbs', pids);
     $('#tf').onsubmit = async e => { e.preventDefault();
@@ -453,6 +458,13 @@ function itemForm(it = null, preset = {}) {
   const isNew = !it; it = it || { id: 'i' + uid(), created: new Date().toISOString(), status: 'Owned', cat: 'Tops', ...preset };
   const mText = Object.entries(it.measurements || {}).map(([k, v]) => `${k}: ${String(v).replace(/\n/g, ' ')}`).join('\n');
   const pids = []; const place0 = isNew ? herePlace() : placeOf(it); let cat = it.cat, status = it.status, place = place0;
+  // For labels that print both sizes. Other regions already recorded in labelSizes are kept.
+  const otherLabel = () => (it.labelSizes || {})[otherPlace(place)] || '';
+  const labelsNow = () => {
+    const l = { ...(it.labelSizes || {}) }, v = $('#iSize2').value.trim();
+    if (v) l[otherPlace(place)] = v; else delete l[otherPlace(place)];
+    return l;
+  };
   const val = (id, lbl, v, attrs = '') => `<div><label for="${id}">${t(lbl)}</label><input id="${id}" value="${esc(v || '')}" ${attrs}></div>`;
   const list = (id, key) => `<datalist id="${id}">${[...new Set(S.items.map(i => i[key]).filter(Boolean))].map(b => `<option value="${esc(b)}">`).join('')}</datalist>`;
   openSheet(t(isNew ? 'Add item' : 'Edit item'), `<form class="f" id="if">
@@ -463,10 +475,12 @@ function itemForm(it = null, preset = {}) {
     <span class="lbl">${t('Status')}</span>${segHTML('iSt', STATUSES, status)}
     <div class="two">${val('iSize', 'Size', it.size)}${val('iColor', 'Color', it.color)}
     ${val('iBrand', 'Brand', it.brand, 'list="brands"')}${val('iPrice', 'Price', it.price, 'placeholder="NT$790 / $49.90"')}</div>
+    <div class="muted sizehint" id="iMatch" aria-live="polite"></div>
     <label for="iCom">${t('Comment')}</label><textarea id="iCom">${esc(it.comment || '')}</textarea>
     ${isNew ? '' : `<span class="lbl">${t('Photos')}</span><div class="thumbs" id="ithumbs"></div><button type="button" class="btn ghost small" id="iPh">${t('Add photos')}</button>`}
     <details ${isNew ? '' : 'open'}><summary>${t('More details')}</summary>
     ${val('iName2', 'Name in the other language', otherName(it.name || ''), `placeholder="${t('中文名稱 or English name')}"`)}
+    ${val('iSize2', 'Size on the label for the other place', otherLabel(), `placeholder="${t('Only if the label prints both')}"`)}
     <div class="two">${val('iType', 'Type', it.type, 'list="types"')}${val('iLoc', 'Where', it.location, `placeholder="${t('Home / US')}"`)}
     ${val('iPn', 'Product no.', it.productNo)}${val('iDate', 'Date', it.date, 'type="date"')}</div>
     ${val('iMat', 'Material', it.material)}
@@ -475,8 +489,11 @@ function itemForm(it = null, preset = {}) {
     ${val('iUrl', 'Link', it.url)}</details>
     <button class="btn wide save">${t('Save item')}</button>
     ${list('brands', 'brand')}${list('types', 'type')}</form>`, () => {
-    bindSeg('iPlace', v => { place = v; sheetOpts.dirty = true; });
-    bindSeg('iCat', v => { cat = v; sheetOpts.dirty = true; }); bindSeg('iSt', v => { status = v; sheetOpts.dirty = true; });
+    const showMatch = () => { $('#iMatch').textContent = matchFor({ ...it, cat, brand: $('#iBrand').value, name: $('#iName').value, size: $('#iSize').value, labelSizes: labelsNow() }, $('#iSize').value, place, uiLang()); };
+    // The label box is about the other place, so it changes along with the place.
+    bindSeg('iPlace', v => { place = v; sheetOpts.dirty = true; $('#iSize2').value = otherLabel(); showMatch(); });
+    $('#if').addEventListener('input', showMatch); showMatch();
+    bindSeg('iCat', v => { cat = v; sheetOpts.dirty = true; showMatch(); }); bindSeg('iSt', v => { status = v; sheetOpts.dirty = true; });
     photoField('#iPh', '#ithumbs', pids);
     if (isNew) $('#iScan').onclick = () => scan(t('Scan tag for new item'), code => {
       $('#iBc').value = [$('#iBc').value, code].filter(Boolean).join(', '); sheetOpts.dirty = true;
@@ -493,7 +510,7 @@ function itemForm(it = null, preset = {}) {
       Object.assign(it, { name: $('#iName').value.trim(), cat, status, brand: $('#iBrand').value.trim(), productNo: $('#iPn').value.trim(),
         size: $('#iSize').value.trim(), color: $('#iColor').value.trim(), price: $('#iPrice').value.trim(), location: $('#iLoc').value.trim(), type: $('#iType').value.trim(),
         date: $('#iDate').value, material: $('#iMat').value.trim(), comment: $('#iCom').value.trim(), measurements: meas, url: $('#iUrl').value.trim(),
-        barcodes: $('#iBc').value.split(',').map(s => s.trim()).filter(Boolean), photoIds: [...pids, ...(it.photoIds || [])] });
+        labelSizes: labelsNow(), barcodes: $('#iBc').value.split(',').map(s => s.trim()).filter(Boolean), photoIds: [...pids, ...(it.photoIds || [])] });
       setOtherName(it.name, $('#iName2').value.trim()); await saveTranslations();
       await saveItem(it); toast(t('Item saved')); showItem(it.id); };
   }, { form: true, back: isNew ? null : () => showItem(it.id), action: saveAction('if') });
