@@ -227,3 +227,21 @@ form.f .unithead{margin:16px 0 6px}
 [aria-checked=true]>.switch{background:var(--accent)}
 [aria-checked=true]>.switch::after{transform:translateX(20px)}
 .kv+.rows{margin-top:-1px}
+
+/* ---------- matched to a product, or not ---------- */
+h2.group{font-size:18px;margin:32px 0 10px}
+h2.group:first-child,.labelbar+h2.group{margin-top:2px}
+h2.group .muted{font-weight:500;font-variant-numeric:tabular-nums}
+.hint{margin:0 0 12px}
+form.matchbox label{margin:0 0 2px}
+.matchrow{display:flex;gap:8px;margin-top:10px}
+form.f .matchrow input{flex:1;width:auto}
+#aMatchMsg:not(:empty){margin-top:8px}
+
+/* ---------- records of the same product on one card ---------- */
+.cardtop{position:absolute;left:8px;right:8px;top:8px;display:flex;align-items:flex-start;gap:6px}
+.ph .cardtop .badge{position:static;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stack{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:3px;background:var(--sticker);color:var(--sticker-ink);border-radius:6px;padding:0 6px;font-size:12px;font-weight:700;line-height:22px;box-shadow:0 0 0 1px rgba(23,32,46,.16)}
+.stack svg{width:15px;height:15px;stroke-width:2}
+.result>.rowtext{min-width:0;flex:1}
+.result>.sticker:last-child{flex:none;max-width:38%}
