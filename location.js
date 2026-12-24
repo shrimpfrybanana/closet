@@ -46,15 +46,25 @@ const wantsLoc = it => it.status === 'Owned' || !!locKey(it.location);
 const locRowHTML = it => `<button type="button" class="locrow${wantsLoc(it) ? '' : ' hidden'}" id="aLoc">${PIN}<span>${locKey(it.location) ? `<span class="muted small-text">${t('Where it is now')}</span><b>${esc(locText(it.location))}</b>` : `<b>${t('Set where it is')}</b>`}</span>${locKey(it.location) ? `<span class="do">${t('Change')}</span>` : ''}</button>`;
 
 function locSheet(it) {
-  const now = locKey(it.location), back = () => showItem(it.id);
-  const save = async loc => { setLocation(it, loc); await saveItem(it); back(); toast(it.location ? t('Now in {place}', { place: locText(it.location) }) : t('Location cleared')); };
+  // Pieces in different places have no location in common. Then an empty box means nothing was chosen, unless Clear was tapped.
+  const mixed = locsOf(it).length > 1, back = () => showItem(it.id); let clear = false;
   openSheet(t('Where is it now?'), `<div class="muted">${esc(show(it, 'name') || t('Untitled'))}</div>
-    <div class="picks places" id="locPick">${locList().map(e => `<button type="button" class="chip ${e.k === now ? 'on' : ''}" aria-pressed="${e.k === now}" data-v="${esc(e.name)}">${esc(locText(e.name))}</button>`).join('')}</div>
-    <form class="f" id="locF"><label for="locIn">${t(locList().length ? 'A new place' : 'Type a place')}</label>
-      <div class="matchrow"><input id="locIn" autocomplete="off" enterkeyhint="done" placeholder="${t('Home, suitcase, storage…')}"><button class="btn">${t('Save')}</button></div></form>
+    <form class="f" id="locF"><div class="picks places" id="locPick">${locList().map(e => `<button type="button" class="chip" data-v="${esc(locText(e.name))}">${esc(locText(e.name))}</button>`).join('')}</div>
+      <label for="locIn">${t(locList().length ? 'Or type a new place' : 'Type a place')}</label><input id="locIn" autocomplete="off" enterkeyhint="done" value="${esc(locText(it.location))}" placeholder="${t('Home, suitcase, storage…')}">
+      <div class="btnrow even"><button type="button" class="btn ghost" id="locCancel">${t('Cancel')}</button><button class="btn">${t('Save')}</button></div></form>
     ${locsOf(it).some(Boolean) ? `<button type="button" class="btn small danger wide" id="locClear">${t('Clear location')}</button>` : ''}`, () => {
-    $$('#locPick button').forEach(b => b.onclick = () => save(b.dataset.v));
-    $('#locF').onsubmit = e => { e.preventDefault(); const v = $('#locIn').value.trim(); if (v) save(v); };
-    if ($('#locClear')) $('#locClear').onclick = () => save('');
+    const box = $('#locIn');
+    const mark = () => {
+      $$('#locPick button').forEach(b => { const on = locKey(b.dataset.v) === locKey(box.value); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      $('#locClear')?.classList.toggle('picked', clear);
+    };
+    const set = (v, clearing = false) => { box.value = v; clear = clearing; sheetOpts.dirty = true; mark(); };
+    $$('#locPick button').forEach(b => b.onclick = () => set(b.classList.contains('on') ? '' : b.dataset.v));
+    box.oninput = () => { clear = false; mark(); }; mark();
+    if ($('#locClear')) $('#locClear').onclick = () => set(clear ? locText(it.location) : '', !clear);
+    $('#locCancel').onclick = () => leaveSheet(true);
+    $('#locF').onsubmit = async e => { e.preventDefault(); const v = box.value.trim();
+      if (!v && mixed && !clear || !mixed && locKey(v) === locKey(locText(it.location))) return back();
+      setLocation(it, v); await saveItem(it); back(); toast(it.location ? t('Now in {place}', { place: locText(it.location) }) : t('Location cleared')); };
   }, { form: true, back, fit: true });
 }

@@ -146,12 +146,8 @@ const newestFirst = (a, b) => localStamp(b.date).localeCompare(localStamp(a.date
 const sticker = (s, big) => s ? `<span class="sticker${big ? ' big' : ''}">${esc(sizeText(s))}</span>` : '';
 const photoBtn = (p, kind = 'thumb') => `<button type="button" class="photo" data-photo="${esc(p)}" aria-label="${t('Open photo')}"><img data-pid="${esc(p)}" data-kind="${kind}" alt=""></button>`;
 const segHTML = (id, vals, on) => `<div class="seg" id="${id}" role="group">${vals.map(v => `<button type="button" data-v="${esc(v)}" class="${v === on ? 'on' : ''}" aria-pressed="${v === on}">${esc(t(v))}</button>`).join('')}</div>`;
-function bindSeg(id, onPick) {
-  $$(`#${id} button`).forEach(b => b.onclick = () => {
-    $$(`#${id} button`).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
-    onPick(b.dataset.v);
-  });
-}
+function setSeg(id, v) { $$(`#${id} button`).forEach(x => { const on = x.dataset.v === v; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); }
+function bindSeg(id, onPick) { $$(`#${id} button`).forEach(b => b.onclick = () => { setSeg(id, b.dataset.v); onPick(b.dataset.v); }); }
 const HANGER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6a2 2 0 1 1 2 2c-1 0-2 .7-2 1.6V10l8.6 6.2c.8.6.4 1.8-.6 1.8H4c-1 0-1.4-1.2-.6-1.8L12 10"/></svg>';
 
 /* ---------- helpers ---------- */
@@ -186,6 +182,7 @@ function findByCode(code) {
 
 /* ---------- views ---------- */
 function setTab(tab) {
+  dropPending('page');
   S.tab = tab;
   $$('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $('#searchRow').classList.toggle('hidden', !(tab === 'closet' || tab === 'tries'));
@@ -353,7 +350,7 @@ function switchLang(mode) { setLangMode(mode); render(); }
 let sheetOpts = {};
 function openSheet(title, html, after, opts = {}) {
   const wasOpen = !$('#sheet').classList.contains('hidden');
-  sheetOpts = opts;
+  sheetOpts = opts; dropPending('page');
   $('#sheetTitle').textContent = title; $('#sheetBody').innerHTML = html;
   $('#sheetAction').innerHTML = opts.action || '';
   $('#sheetBack').textContent = t(opts.form ? 'Cancel' : opts.back ? 'Back' : 'Close');
@@ -363,8 +360,9 @@ function openSheet(title, html, after, opts = {}) {
   after && after(); lazyImgs($('#sheetBody'));
   if (opts.form) $('#sheetBody').addEventListener('input', () => { opts.dirty = true; }, { once: true });
 }
-function closeSheet() { sheetOpts = {}; openGroup = null; $('#sheet').classList.add('hidden'); document.documentElement.classList.remove('locked'); render(); }
+function closeSheet() { dropPending('page'); sheetOpts = {}; openGroup = null; $('#sheet').classList.add('hidden'); document.documentElement.classList.remove('locked'); render(); }
 function leaveSheet(toBack) {
+  if (!leavePending()) return;
   const o = sheetOpts;
   if (o.dirty && !o.kept?.() && !confirm(t('Leave without saving? What you entered will be lost.'))) return;
   if (toBack && o.back) o.back(); else closeSheet();
@@ -398,13 +396,13 @@ function showItem(id) {
     ${reviewHTML(it)}
     <div id="aPieces"></div>
     ${it.comment ? `<div class="quote">${aboutHTML(it)}${esc(showNote(it.comment))}</div>` : ''}
-    ${segHTML('aStatus', STATUSES, it.status)}
+    <div data-stage>${segHTML('aStatus', STATUSES, it.status)}</div>
     <div class="btnrow even"><button class="btn" id="aTry">${t('Log try-on')}</button><button class="btn ghost" id="aNote">${t('Add note')}</button></div>
-    ${isMatched(it) ? '' : `<form class="f summary matchbox" id="aMatch"><label for="aMatchIn">${t('Not matched to a product')}</label>
+    ${isMatched(it) ? '' : `<form class="f summary matchbox" id="aMatch" data-stage><label for="aMatchIn">${t('Not matched to a product')}</label>
       <div class="muted small-text">${t('Add its product number, or paste the link to its page.')}</div>
       <div class="matchrow"><input id="aMatchIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t('485303 or https://…')}"><button class="btn">${t('Save')}</button></div>
       <div class="small-text" id="aMatchMsg" role="status"></div></form>`}
-    <div id="aChart"></div>
+    <div id="aChart" data-stage></div>
     ${tries.length ? `<h3>${label('Try-ons')}</h3>` + tries.map(x => comboHTML(it, x)).join('') : ''}
     ${looseNotes(it).length ? `<h3>${label('Notes')}</h3>` + looseNotes(it).sort(newestFirst).map(n => `<div class="try"><div class="muted small-text">${esc(dateText(n.date))}</div><div class="note">${esc(showNote(n.text))}</div></div>`).join('') : ''}
     ${m.length ? `<div class="unithead"><h3>${label('Measurements')}</h3>${unitButton()}</div><div class="measures">${m.map(([k, v]) => `<div class="${String(v).length > 9 ? 'long' : /[-–~]/.test(v) ? 'range' : ''}"><b>${cmHTML(v)}</b><span>${esc(valueIn(lang, 'measure', k))}</span></div>`).join('')}</div>` : ''}
@@ -413,12 +411,13 @@ function showItem(id) {
     ${privateSwitchHTML(it)}
     <div class="btnrow">
       <button class="btn small ghost" id="aPhoto">${t('Add photos')}</button>
-      <button class="btn small ghost" id="aLink">${t('Scan to link tag')}</button>
+      <button class="btn small ghost" id="aLink" data-stage>${t('Scan to link tag')}</button>
       <a class="btn small ghost" href="${esc(brandURL(it))}" target="_blank" rel="noopener">${uniqlo ? t('Open on Uniqlo') : t('Look up online')}</a>
     </div>
-    <button class="btn small danger wide" id="aDel">${t('Delete item')}</button>
+    <button class="btn small danger wide" id="aDel" data-stage>${t('Delete item')}</button>
   `, () => {
-    bindSeg('aStatus', async v => { it.status = v; drawPieces(it); await saveItem(it); toast(t('Moved to {status}', { status: t(v) })); });
+    bindSeg('aStatus', v => v === it.status ? unstage('status') : stage('status', { text: t('Status: {status}', { status: t(v) }), undo: () => setSeg('aStatus', it.status),
+      apply: async () => { it.status = v; await saveItem(it); drawPieces(it); toast(t('Moved to {status}', { status: t(v) })); } }));
     $$('#aTwins .result').forEach(r => r.onclick = () => showItem(r.dataset.id));
     bindPrivateSwitch(it); bindReviews(it); bindCombos(it); bindChart($('#aChart'), it);
     drawPieces(it);
@@ -427,10 +426,15 @@ function showItem(id) {
       const v = $('#aMatchIn').value.trim(), link = /^www\./i.test(v) ? 'https://' + v : v; if (!v) return;
       if (isLink(link)) it.url = link; else if (/\d/.test(v) && !/:\/\//.test(v)) it.productNo = v;
       else return void ($('#aMatchMsg').textContent = t("That isn't a product number or a full link. Check it and try again."));
+      if (!await savePending(false)) return;
       await saveItem(it); toast(t('Matched to a product')); showItem(it.id); };
     $('#aTry').onclick = () => tryForm(it);
     $('#aPhoto').onclick = async () => { const f = await pickPhotos(); if (!f.length) return; toast(t('Saving photos…')); it.photoIds = [...(await addPhotos(f)), ...(it.photoIds || [])]; await saveItem(it); showItem(it.id); };
-    $('#aLink').onclick = () => scan(t('Scan to link tag'), async code => { it.barcodes = [...new Set([...(it.barcodes || []), code])]; await saveItem(it); toast(t('Tag linked')); showItem(it.id); });
+    $('#aLink').onclick = () => scan(t('Scan to link tag'), code => {
+      if ((it.barcodes || []).includes(code)) return toast(t('Tag linked'));
+      stage('tag', { text: t('Link tag {code}', { code }), done: id => refreshItem(it, id),
+        apply: async () => { it.barcodes = [...new Set([...(it.barcodes || []), code])]; await saveItem(it); toast(t('Tag linked')); } });
+    });
     $('#aDel').onclick = async () => { if (!confirm(t('Delete this item? You can only get it back from a backup.'))) return; await delOne('items', it.id); S.items = S.items.filter(x => x.id !== it.id); S.byId.delete(it.id); closeSheet(); toast(t('Item deleted')); };
   }, { action: `<button class="textbtn" id="aEdit">${t('Edit')}</button>`, back: openGroup && (() => groupSheet(openGroup)) });
   $('#aEdit').onclick = () => itemForm(it);
@@ -442,20 +446,31 @@ function viewer(it, pid) {
   const pids = allPhotoIds(it); let at = Math.max(0, pids.indexOf(pid));
   const pages = $('#viewerPages');
   pages.innerHTML = pids.map(p => `<div><img data-pid="${esc(p)}" data-kind="full" alt=""></div>`).join('');
-  $('#viewer').classList.remove('hidden'); document.documentElement.classList.add('locked');
+  $('#viewer').classList.remove('hidden'); drawSaveBar(); document.documentElement.classList.add('locked');
   const mark = markViewer = () => {
+    const p = pids[at], key = 'mark:' + p, hidden = staged(key) ?? isPrivatePhoto(p);
     $('#viewerCount').textContent = pids.length > 1 ? `${at + 1} / ${pids.length}` : '';
-    $('#viewerInfo').innerHTML = it.id ? photoInfoHTML(it, pids[at]) + `<div>${photoMarkHTML(pids[at])}</div>` : '';
-    if ($('#viewerMark')) $('#viewerMark').onclick = async () => { await markPhoto(pids[at], !isPrivatePhoto(pids[at])); markViewer?.(); };
-    $('#viewerCover').style.visibility = it.id && pids.length > 1 && coverId(it) !== pids[at] ? 'visible' : 'hidden';
+    $('#viewerInfo').innerHTML = it.id ? photoInfoHTML(it, p) + `<div>${photoMarkHTML(p, hidden)}</div>` : '';
+    if ($('#viewerMark')) $('#viewerMark').onclick = () => {
+      if (!hidden === isPrivatePhoto(p)) unstage(key);
+      else stage(key, { value: !hidden, text: t(hidden ? 'Always show this photo' : 'Hide this photo'), undo: mark, done: mark, apply: () => markPhoto(p, !hidden) });
+      mark();
+    };
+    $('#viewerCover').style.visibility = it.id && pids.length > 1 && (staged('cover') || coverId(it)) !== p ? 'visible' : 'hidden';
   };
   pages.scrollLeft = at * pages.clientWidth; mark(); lazyImgs(pages);
   pages.onscroll = () => { const n = Math.round(pages.scrollLeft / pages.clientWidth); if (n !== at && pids[n]) { at = n; mark(); } };
-  $('#viewerCover').onclick = async () => { it.cover = pids[at]; await saveItem(it); mark(); toast(t('Cover photo changed')); };
+  $('#viewerCover').onclick = () => {
+    const p = pids[at];
+    if (p === coverId(it)) unstage('cover');
+    else stage('cover', { value: p, text: t('Use as cover'), undo: mark, done: mark, apply: async () => { it.cover = p; await saveItem(it); toast(t('Cover photo changed')); } });
+    mark();
+  };
 }
 function closeViewer() {
+  if (!leavePending()) return;
   markViewer = null;
-  $('#viewer').classList.add('hidden'); $('#viewerPages').innerHTML = '';
+  $('#viewer').classList.add('hidden'); $('#viewerPages').innerHTML = ''; drawSaveBar();
   if ($('#sheet').classList.contains('hidden')) document.documentElement.classList.remove('locked');
 }
 
@@ -587,7 +602,7 @@ function itemForm(it = null, preset = {}, draft = null, saved = null) {
       $('#iExist').innerHTML = ex.length ? `<div class="summary warn"><b>${t(linkedOnly(ex) ? 'You may already have this under another number.' : 'You already have this.')}</b> ${t('Tap it to open it, or keep going to add a new item.')}</div>` + ex.slice(0, 3).map(e => `<div data-open="${esc(e.id)}">${summaryHTML(e)}</div>${e.status === 'Owned' ? `<button type="button" class="btn wide" data-another="${esc(e.id)}">${t('I have another one of this')}</button>` : ''}${draft ? `<button type="button" class="btn wide" data-attach="${esc(e.id)}">${t('Add label to this item')}</button>` : ''}`).join('') : none;
       $$('#iExist [data-open]').forEach(d => d.onclick = () => showItem(d.dataset.open)); lazyImgs($('#iExist'));
       $$('#iExist [data-another]').forEach(b => b.onclick = () => pieceSheet(S.byId.get(b.dataset.another)));
-      $$('#iExist [data-attach]').forEach(b => b.onclick = () => addLabelTo(S.byId.get(b.dataset.attach), draft));
+      $$('#iExist [data-attach]').forEach(b => b.onclick = () => { const e = S.byId.get(b.dataset.attach); if (confirm(t('Add this label to {name}?', { name: show(e, 'name') }))) addLabelTo(e, draft); });
     };
     const addLabel = async () => {
       const ids = await takeLabelPhotos(); if (!ids.length) return;
@@ -679,7 +694,9 @@ function scanLog() {
       if (!(it.barcodes || []).includes(code) && digitsOf(code).length > 8) { it.barcodes = [...(it.barcodes || []), code]; saveItem(it); }
     });
     if (m.length === 1) { act(m[0]); return linkedToast(m[0], code); }
-    resultsSheet(t('Which item is this?'), code, m, act, m.length ? '' : `<p class="muted">${t('New tag. Pick the item it belongs to, and next time this tag finds it. Or add a new item.')}</p>`);
+    // Picking an item also links the tag to it.
+    const pick = it => { if ((it.barcodes || []).includes(code) || digitsOf(code).length <= 8 || confirm(t('Link this tag to {name}?', { name: show(it, 'name') }))) act(it); };
+    resultsSheet(t('Which item is this?'), code, m, pick, m.length ? '' : `<p class="muted">${t('New tag. Pick the item it belongs to, and next time this tag finds it. Or add a new item.')}</p>`);
   }, scanLabel);
 }
 
@@ -752,6 +769,7 @@ async function boot() {
   $('#sheetBack').onclick = () => leaveSheet(true);
   $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') leaveSheet(false); });
   $('#viewerClose').onclick = closeViewer;
+  $('#saveOk').onclick = () => savePending(); $('#saveCancel').onclick = cancelPending;
   document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('#viewer').classList.contains('hidden')) closeViewer(); else if (!$('#sheet').classList.contains('hidden')) leaveSheet(true); });
   $('#eyeBtn').onclick = () => setShowPrivate(!S.showPrivate);
   $('#langBtn').onclick = () => switchLang(Lang.mode === 'zh' ? 'place' : 'zh');
