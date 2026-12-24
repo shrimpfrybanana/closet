@@ -92,6 +92,12 @@ form.f textarea{min-height:84px}
 .scan-manual{display:flex;gap:8px;padding:0 16px calc(16px + var(--safe-b))}
 .scan-manual input{flex:1;border-radius:10px;border:0;padding:11px;font-size:16px}
 
+.scan-label{margin:0 16px calc(16px + var(--safe-b))}
+.scan-manual:has(+ .scan-label:not(.hidden)){padding-bottom:12px}
+.strip.labels img{height:220px;width:auto;max-width:80vw}
+.labelbar{display:flex;justify-content:space-between;width:100%;margin:0 0 12px;font-weight:600;text-align:left}
+.result .grow{flex:1;min-width:0}
+
 .viewer{position:fixed;inset:0;z-index:40;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--safe-t) 0 var(--safe-b)}
 .viewer img{max-width:100%;max-height:82vh;object-fit:contain}
 #viewerCap{color:#ddd;padding:10px 16px;white-space:pre-wrap;text-align:center}

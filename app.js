@@ -37,7 +37,7 @@ function putMany(store, arr) {
 }
 
 /* ---------- state ---------- */
-const S = { items: [], byId: new Map(), photoMeta: new Map(), tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', q: '' };
+const S = { items: [], byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', q: '' };
 const urlCache = new Map();
 async function photoURL(id, kind = 'thumb') {
   const key = id + ':' + kind;
@@ -58,6 +58,7 @@ async function loadAll() {
   S.byId = new Map(S.items.map(i => [i.id, i]));
   mergeTranslations((await getOne('meta', 'tr'))?.v);
   S.items.forEach(indexItem);
+  await loadLabels();
 }
 function indexItem(it) {
   const parts = [it.name, it.brand, it.productNo, it.color, it.size, it.type, it.material, it.comment, it.cat, it.status, it.location, it.gender,
@@ -78,7 +79,7 @@ async function saveItem(it) {
 }
 
 /* ---------- photos ---------- */
-async function compress(file) {
+async function compress(file, max = 1280) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
   const src = bmp || await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = URL.createObjectURL(file); });
   const mk = (max, q) => {
@@ -87,12 +88,12 @@ async function compress(file) {
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
     return new Promise(r => c.toBlob(r, 'image/jpeg', q));
   };
-  return { full: await mk(1280, .8), thumb: await mk(360, .72) };
+  return { full: await mk(max, .8), thumb: await mk(360, .72) };
 }
-async function addPhotos(files, caption = '') {
+async function addPhotos(files, caption = '', max) {
   const ids = [];
   for (const f of files) {
-    const { full, thumb } = await compress(f);
+    const { full, thumb } = await compress(f, max);
     const id = 'p' + uid();
     await putOne('photos', { id, full, thumb, time: new Date().toISOString(), caption });
     ids.push(id);
@@ -113,7 +114,7 @@ function pickPhotos(multiple = true) { return pickFiles({ accept: 'image/*', mul
 
 /* ---------- helpers ---------- */
 function coverId(it) { return (it.photoIds || [])[0] || (it.tries || []).flatMap(t => t.photoIds || [])[0]; }
-function allPhotoIds(it) { return [...new Set([...(it.photoIds || []), ...(it.tries || []).flatMap(t => t.photoIds || [])])]; }
+function allPhotoIds(it) { return [...new Set([...(it.photoIds || []), ...(it.tries || []).flatMap(t => t.photoIds || []), ...(it.labelPhotoIds || [])])]; }
 function triedSizes(it) { return [...new Set((it.tries || []).map(t => t.size).filter(Boolean))]; }
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), 2200); }
 function brandURL(it) {
@@ -182,8 +183,8 @@ function renderCloset() {
   const list = filtered();
   $('#countLabel').textContent = t('{n} of {total}', { n: list.length, total: S.items.length });
   const main = $('#main');
-  if (!S.items.length) { main.innerHTML = `<div class="empty">${t('Your closet is empty.')}<br><br><button class="btn" id="goImport">${t('Import closet file')}</button></div>`; $('#goImport').onclick = () => setTab('more'); return; }
-  main.innerHTML = list.length ? `<div class="grid">${list.map(cardHTML).join('')}</div>` : `<div class="empty">${t('No matches.')}</div>`;
+  if (!S.items.length) { main.innerHTML = labelBannerHTML() + `<div class="empty">${t('Your closet is empty.')}<br><br><button class="btn" id="goImport">${t('Import closet file')}</button></div>`; $('#goImport').onclick = () => setTab('more'); return; }
+  main.innerHTML = labelBannerHTML() + (list.length ? `<div class="grid">${list.map(cardHTML).join('')}</div>` : `<div class="empty">${t('No matches.')}</div>`);
   lazyImgs(main);
 }
 function renderTries() {
@@ -334,16 +335,19 @@ function tryForm(it, code = '') {
       await saveItem(it); toast(t('Try-on saved')); showItem(it.id); };
   });
 }
-function itemForm(it = null, preset = {}) {
+// draft: a photographed label waiting to become this item (label.js)
+function itemForm(it = null, preset = {}, draft = null) {
   const isNew = !it; it = it || { id: 'i' + uid(), created: new Date().toISOString(), status: 'Owned', cat: 'Tops', ...preset };
-  const m = it.measurements || {}, place = isNew ? herePlace() : placeOf(it);
+  const m = it.measurements || {}, place = isNew ? it.place || herePlace() : placeOf(it);
   const mText = Object.entries(m).map(([k, v]) => `${k}: ${v}`).join('\n');
-  let pids = [];
+  const oldPids = isNew ? [] : it.photoIds || [], pids = isNew ? [...(it.photoIds || [])] : [];
+  let labelIds = [...(draft ? draft.photoIds : it.labelPhotoIds || [])];
   const opt = (arr, v) => arr.map(x => `<option value="${x}" ${x === v ? 'selected' : ''}>${t(x)}</option>`).join('');
   openSheet(t(isNew ? 'Add item' : 'Edit item'), `<form class="f" id="if">
-    ${isNew ? `<div class="btnrow"><button type="button" class="btn ghost small" id="iScan">${t('Scan tag')}</button></div><div id="iExist"></div>` : ''}
+    <div class="btnrow">${isNew ? `<button type="button" class="btn ghost small" id="iScan">${t('Scan tag')}</button>` : ''}<button type="button" class="btn ghost small" id="iLabel">${t('Photograph label')}</button></div>
+    <div id="iLabels"></div><div id="iExist"></div>
     <label>${t('Name')}</label><input id="iName" required value="${esc(it.name || '')}">
-    <label>${t('Name in the other language (optional)')}</label><input id="iName2" value="${esc(otherName(it.name || ''))}" placeholder="${t('中文名稱 or English name')}">
+    <label>${t('Name in the other language (optional)')}</label><input id="iName2" value="${esc(draft?.name2 || otherName(it.name || ''))}" placeholder="${t('中文名稱 or English name')}">
     <label>${t('Tried / bought in')}</label><select id="iPlace">${placeOptions(place)}</select>
     <div class="two"><div><label>${t('Category')}</label><select id="iCat">${opt(CATS, it.cat)}</select></div><div><label>${t('Status')}</label><select id="iSt">${opt(STATUSES, it.status)}</select></div></div>
     <div class="two"><div><label>${t('Brand')}</label><input id="iBrand" list="brands" value="${esc(it.brand || '')}"></div><div><label>${t('Product no.')}</label><input id="iPn" value="${esc(it.productNo || '')}"></div></div>
@@ -358,30 +362,54 @@ function itemForm(it = null, preset = {}) {
     <div class="btnrow"><button type="button" class="btn ghost small" id="iPh">${t('Add photos')}</button></div><div class="thumbs" id="ithumbs"></div>
     <div class="btnrow"><button class="btn">${t('Save')}</button></div>
     <datalist id="brands">${[...new Set(S.items.map(i => i.brand).filter(Boolean))].map(b => `<option value="${esc(b)}">`).join('')}</datalist></form>`, () => {
-    $('#iPh').onclick = async () => { const f = await pickPhotos(); if (!f.length) return; toast(t('Saving photos…')); pids.push(...await addPhotos(f));
-      $('#ithumbs').innerHTML = pids.map(p => `<img data-pid="${p}" alt="">`).join(''); lazyImgs($('#ithumbs')); };
-    if (isNew) $('#iScan').onclick = () => scan(t('Scan tag for new item'), code => {
-      $('#iBc').value = [$('#iBc').value, code].filter(Boolean).join(', ');
-      if (digitsOf(code).length <= 8) $('#iPn').value = digitsOf(code);
-      const ex = findByCode(code);
-      $('#iExist').innerHTML = ex.length ? `<div class="summary warn"><b>${t('You already have this:')}</b></div>` + ex.slice(0, 3).map(e => `<div data-open="${e.id}">${summaryHTML(e)}</div>`).join('') + `<p class="muted">${t('Tap one to open it, or keep filling in to add a new item.')}</p>` : '';
-      $$('#iExist [data-open]').forEach(d => d.onclick = () => showItem(d.dataset.open)); lazyImgs($('#iExist'));
-    }, true);
-    $('#if').onsubmit = async e => { e.preventDefault();
+    const read = () => {
       const meas = {}; $('#iMeas').value.split('\n').forEach(l => { const i = l.indexOf(':'); if (i > 0) meas[l.slice(0, i).trim()] = l.slice(i + 1).trim(); });
-      if (isNew || $('#iPlace').value !== place) it.place = $('#iPlace').value;
-      Object.assign(it, { name: $('#iName').value.trim(), cat: $('#iCat').value, status: $('#iSt').value, brand: $('#iBrand').value.trim(), productNo: $('#iPn').value.trim(),
+      return { name: $('#iName').value.trim(), cat: $('#iCat').value, status: $('#iSt').value, brand: $('#iBrand').value.trim(), productNo: $('#iPn').value.trim(),
         size: $('#iSize').value.trim(), color: $('#iColor').value.trim(), price: $('#iPrice').value.trim(), location: $('#iLoc').value.trim(), type: $('#iType').value.trim(),
         date: $('#iDate').value, material: $('#iMat').value.trim(), comment: $('#iCom').value.trim(), measurements: meas, url: $('#iUrl').value.trim(),
-        barcodes: $('#iBc').value.split(',').map(s => s.trim()).filter(Boolean), photoIds: [...pids, ...(it.photoIds || [])] });
+        barcodes: $('#iBc').value.split(',').map(s => s.trim()).filter(Boolean), photoIds: [...pids, ...oldPids],
+        ...(isNew || $('#iPlace').value !== place ? { place: $('#iPlace').value } : {}) };
+    };
+    // Keep what's typed for a label, so it can be finished later.
+    const keepDraft = () => { if (!draft || !S.labels.includes(draft)) return; draft.fields = { ...draft.fields, ...read() }; draft.name2 = $('#iName2').value.trim(); return saveLabels(); };
+    $('#if').oninput = keepDraft;
+    const drawPhotos = () => { $('#ithumbs').innerHTML = pids.map(p => `<img data-pid="${p}" alt="">`).join(''); lazyImgs($('#ithumbs')); };
+    const drawLabels = () => { $('#iLabels').innerHTML = labelStripHTML(labelIds) + (draft ? `<p class="muted">${t('Copy the brand, size, material and product number from the label. Tap a photo to enlarge it. Uniqlo labels show the 6-digit product number.')}</p>` : ''); bindZoom($('#iLabels')); };
+    drawPhotos(); drawLabels();
+    $('#iPh').onclick = async () => { const f = await pickPhotos(); if (!f.length) return; toast(t('Saving photos…')); pids.push(...await addPhotos(f)); drawPhotos(); await keepDraft(); };
+    const addLabel = async () => {
+      const ids = await takeLabelPhotos(); if (!ids.length) return;
+      labelIds.push(...ids);
+      if (isNew && !draft) draft = await newLabelDraft(labelIds); else if (draft) draft.photoIds = labelIds;
+      await keepDraft(); drawLabels(); showExisting(sameProduct($('#iPn').value));
+    };
+    $('#iLabel').onclick = addLabel;
+    const sameProduct = no => { const d = digitsOf(no); return d.length < 6 ? [] : S.items.filter(x => x.id !== it.id && digitsOf(x.productNo).slice(-6) === d.slice(-6)); };
+    const showExisting = ex => {
+      $('#iExist').innerHTML = ex.length ? `<div class="summary warn"><b>${t('You already have this:')}</b></div>` + ex.slice(0, 3).map(e => `<div data-open="${e.id}">${summaryHTML(e)}</div>${draft ? `<div class="btnrow"><button type="button" class="btn small" data-attach="${e.id}">${t('Add label to this item')}</button></div>` : ''}`).join('') + `<p class="muted">${t('Tap one to open it, or keep filling in to add a new item.')}</p>` : '';
+      $$('#iExist [data-open]').forEach(d => d.onclick = () => showItem(d.dataset.open)); lazyImgs($('#iExist'));
+      $$('#iExist [data-attach]').forEach(b => b.onclick = () => addLabelTo(S.byId.get(b.dataset.attach), draft));
+    };
+    if (isNew) {
+      $('#iPn').onchange = () => showExisting(sameProduct($('#iPn').value));
+      showExisting(sameProduct(it.productNo));
+      $('#iScan').onclick = () => scan(t('Scan tag for new item'), code => {
+        $('#iBc').value = [$('#iBc').value, code].filter(Boolean).join(', ');
+        if (digitsOf(code).length <= 8) $('#iPn').value = digitsOf(code);
+        keepDraft(); showExisting(findByCode(code));
+      }, addLabel);
+    }
+    $('#if').onsubmit = async e => { e.preventDefault();
+      Object.assign(it, read()); if (labelIds.length) it.labelPhotoIds = labelIds;
       setOtherName(it.name, $('#iName2').value.trim()); await saveTranslations();
-      await saveItem(it); toast(t('Saved')); showItem(it.id); };
+      await saveItem(it); if (draft) await removeLabelDraft(draft); toast(t('Saved')); showItem(it.id); };
   });
 }
 
 /* ---------- scanner ---------- */
 let qr = null;
-async function scan(title, onCode, keepSheet = false) {
+// onLabel: what the "photograph the label" button does; the button is hidden without it.
+async function scan(title, onCode, onLabel = null) {
   $('#scanTitle').textContent = title; $('#scanner').classList.remove('hidden'); $('#manualCode').value = '';
   let done = false;
   const finish = async code => {
@@ -392,7 +420,10 @@ async function scan(title, onCode, keepSheet = false) {
     onCode(String(code).trim());
   };
   $('#manualForm').onsubmit = e => { e.preventDefault(); const v = $('#manualCode').value.trim(); if (v) finish(v); };
-  $('#scanClose').onclick = async () => { done = true; try { if (qr) { await qr.stop(); qr.clear(); } } catch (_) {} qr = null; $('#scanner').classList.add('hidden'); };
+  const close = async () => { done = true; try { if (qr) { await qr.stop(); qr.clear(); } } catch (_) {} qr = null; $('#scanner').classList.add('hidden'); };
+  $('#scanClose').onclick = close;
+  // Open the photo picker first: iOS allows it only directly after a tap.
+  $('#scanLabel').classList.toggle('hidden', !onLabel); $('#scanLabel').onclick = () => { onLabel(); close(); };
   if (!window.Html5Qrcode) { $('#scanHint').textContent = t('Camera scanner unavailable — type the code below.'); return; }
   try {
     const F = Html5QrcodeSupportedFormats;
@@ -425,7 +456,7 @@ function scanFind() {
     const m = findByCode(code);
     if (m.length === 1) return showItem(m[0].id);
     resultsSheet(t('Scan results'), code, m, it => showItem(it.id));
-  });
+  }, scanLabel);
 }
 function scanLog() {
   scan(t('Scan tag to log try-on / note'), code => {
@@ -436,7 +467,7 @@ function scanLog() {
     });
     if (m.length === 1) return act(m[0]);
     resultsSheet(t('Which item is this?'), code, m, act, m.length ? '' : `<p class="muted">${t("New tag. Pick the item it belongs to (it'll remember this code) or create a new one.")}</p>`);
-  });
+  }, scanLabel);
 }
 
 /* ---------- backup format: "CLOSET01" + u32 headerLen + header JSON + blobs ---------- */
@@ -450,7 +481,7 @@ async function exportBackup() {
     const t = [off, p.thumb.size]; parts.push(p.thumb); off += p.thumb.size;
     meta.push({ id: p.id, time: p.time, caption: p.caption, full: f, thumb: t });
   }
-  const header = new TextEncoder().encode(JSON.stringify({ v: 1, exported: new Date().toISOString(), items, photos: meta, tr: Lang.tr }));
+  const header = new TextEncoder().encode(JSON.stringify({ v: 1, exported: new Date().toISOString(), items, photos: meta, tr: Lang.tr, labels: S.labels }));
   const len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, header.length);
   const blob = new Blob([new TextEncoder().encode('CLOSET01'), len, header, ...parts], { type: 'application/octet-stream' });
   const name = `closet-backup-${today()}.closet`;
@@ -484,7 +515,7 @@ async function importFile() {
     step(t('Saving items…'));
     await putMany('items', h.items);
     const words = mergeTranslations(h.tr); if (words) await saveTranslations();
-    await loadAll(); urlCache.clear();
+    await loadAll(); await mergeLabels(h.labels); urlCache.clear();
     step(''); toast(h.items.length || !words ? t('Imported {n} items, {p} photos', { n: h.items.length, p: n }) : t('Added {n} translations', { n: words })); setTab('closet');
   } catch (e) {
     step(t('Import failed: {why}', { why: e && e.message || e }));
@@ -502,7 +533,7 @@ async function boot() {
   let qt; $('#q').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value.trim(); render(); }, 120); };
   $('#filters').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (!b) return; S[b.dataset.g] = b.dataset.v; render(); });
   $('#filters').addEventListener('change', e => { if (e.target.id === 'brandSel') S.brand = e.target.value; if (e.target.id === 'sortSel') S.sort = e.target.value; render(); });
-  $('#main').addEventListener('click', e => { const c = e.target.closest('[data-id]'); if (c) showItem(c.dataset.id); });
+  $('#main').addEventListener('click', e => { if (e.target.closest('#labelBar')) return labelsSheet(); const c = e.target.closest('[data-id]'); if (c) showItem(c.dataset.id); });
   $('#sheetBack').onclick = closeSheet;
   $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
   $('#viewerClose').onclick = () => $('#viewer').classList.add('hidden');
