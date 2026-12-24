@@ -217,12 +217,21 @@ form.f .unithead{margin:16px 0 6px}
 .measures b span{font-size:inherit;color:inherit}
 .measures .range b{font-size:17px;line-height:28px;white-space:nowrap}
 
-/* ---------- hidden items: the eye in the search row, and the switch on an item ---------- */
+/* ---------- hidden photos: the eye in the search row, the cover, and the switch on an item ---------- */
 .iconbtn{flex:none}
 #eyeBtn{color:var(--muted)}
 #eyeBtn.on{background:var(--accent);color:var(--accent-ink)}
 #eyeBtn.on .slash{display:none}
-.empty p{margin:18px 0 0}
+.covered{display:grid;place-items:center;width:100%;height:100%;background:var(--panel);color:var(--muted)}
+.ph .covered svg{width:40px;height:40px;stroke-width:1.3}
+.known>.covered,.thumbs .covered{width:72px;height:96px;border-radius:8px;flex:none}
+.known>.covered{background:var(--bg)}
+.result .covered{width:54px;height:72px;border-radius:8px;flex:none}
+.pages .covered{background:none;color:#9ba6b6}
+.pages .covered svg{width:64px;height:64px;stroke-width:1.2}
+.viewerinfo .btn{background:rgba(255,255,255,.16);color:#fff;margin-top:10px}
+.hiddenhint{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hiddenhint .btn{flex:none;background:var(--bg)}
 .switch{flex:none;width:50px;height:30px;border-radius:15px;background:var(--line);padding:2px;transition:background .15s}
 .switch::after{content:"";display:block;width:26px;height:26px;border-radius:13px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s}
 [aria-checked=true]>.switch{background:var(--accent)}

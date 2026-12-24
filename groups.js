@@ -32,10 +32,10 @@ function groupIds() {
   return new Map(S.items.map(it => [it.id, top(it.id)]));
 }
 const statusOrder = (a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status);
-// The records of one product that may be shown, owned ones first.
+// The records of one product, owned ones first.
 function groupOf(it) {
   const ids = groupIds(), g = ids.get(it.id);
-  return S.items.filter(x => ids.get(x.id) === g && !isHidden(x)).sort(statusOrder);
+  return S.items.filter(x => ids.get(x.id) === g).sort(statusOrder);
 }
 
 // Without repeats, ignoring case ("09 BLACK" and "09 Black" are one color).
@@ -53,7 +53,7 @@ function cardsHTML(list) {
   return [...groups.values()].map(g => g.length > 1 ? groupCardHTML(g.sort(statusOrder)) : cardHTML(g[0])).join('');
 }
 function groupCardHTML(g) {
-  const lead = g[0], pid = g.map(coverId).find(Boolean);
+  const lead = g[0], pids = g.map(cardPhoto).filter(Boolean), pid = pids.find(p => !isCovered(p)) || pids[0];
   const statuses = uniq(g.map(x => x.status)), mixed = statuses.length > 1;
   const badge = S.status === 'All' && (mixed || (statuses[0] && statuses[0] !== 'Owned'))
     ? `<span class="badge ${mixed ? '' : esc(statuses[0])}">${esc(statuses.map(s => tIn(itemLang(lead), s)).join(' + '))}</span>` : '';
@@ -64,7 +64,7 @@ function groupCardHTML(g) {
 }
 // One record inside its group: what sets it apart comes first, the name only when it differs.
 function groupRowHTML(it, lead) {
-  const pid = !isHidden(it) && coverId(it), place = placeOf(it), name = show(it, 'name');
+  const pid = cardPhoto(it), place = placeOf(it), name = show(it, 'name');
   const line = [show(it, 'status'), tIn(itemLang(it), PLACES[place]), matchFor(it, it.size, place), money(it.price, place), it.productNo !== lead.productNo && it.productNo];
   return `<button type="button" class="result" data-id="${esc(it.id)}">${pid ? `<img data-pid="${esc(pid)}" alt="">` : '<span class="noimg"></span>'}
     <span class="rowtext"><b>${esc(colorsOf(it).join(', ') || t('No color noted'))}</b>${name && name !== show(lead, 'name') ? `<br><span class="small-text">${esc(name)}</span>` : ''}<br><span class="muted small-text">${esc(line.filter(Boolean).join(', '))}</span></span>${sticker(sizesOf(it))}</button>`;
@@ -73,7 +73,7 @@ function groupRowHTML(it, lead) {
 // The group an item was opened from, so Back returns to it. Cleared when the sheet closes.
 let openGroup = null;
 function groupSheet(ids) {
-  const g = ids.map(id => S.byId.get(id)).filter(it => it && !isHidden(it)).sort(statusOrder);
+  const g = ids.map(id => S.byId.get(id)).filter(Boolean).sort(statusOrder);
   if (!g.length) return closeSheet();
   openGroup = ids;
   openSheet(t('Same product'), `<div class="itemhead"><h2>${esc(show(g[0], 'name') || t('Untitled'))}</h2></div>

@@ -16,7 +16,7 @@ const PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-
 // Every place in use, most used first. "home" and "Home" are one place.
 function locList() {
   const m = new Map();
-  visibleItems().forEach(it => { const k = locKey(it.location); if (!k) return; const e = m.get(k) || m.set(k, { k, name: it.location.trim(), n: 0 }).get(k); e.n++; });
+  S.items.forEach(it => { const k = locKey(it.location); if (!k) return; const e = m.get(k) || m.set(k, { k, name: it.location.trim(), n: 0 }).get(k); e.n++; });
   return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
 }
 // What was typed, in the spelling already used for that place, in either language.
