@@ -12,7 +12,9 @@
     --recycled:#ff9a92; --warn:#3a2f14; --seg-on:#3b4658; }
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang TC","Helvetica Neue",sans-serif;-webkit-text-size-adjust:100%}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang TC","Helvetica Neue",sans-serif;-webkit-text-size-adjust:100%;overflow-wrap:anywhere;overscroll-behavior-x:none}
+/* Pages move up and down only. Rows of photos and chips still scroll sideways inside themselves. */
+#app{overflow-x:clip}
 html.locked{overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
 button,summary,.chip,.item{touch-action:manipulation;cursor:pointer}
@@ -75,6 +77,8 @@ main{padding:12px 16px calc(104px + var(--safe-b))}
 .day:first-child{margin-top:4px}
 .try{padding:12px 0;border-bottom:1px solid var(--line)}
 .tryhead{display:flex;width:100%;border:0;background:none;padding:0;text-align:left;justify-content:space-between;gap:12px;align-items:flex-start}
+.tryhead>span:first-child{min-width:0;flex:1}
+.tryhead .sticker{flex:none;max-width:45%}
 .tryhead .t{display:block;font-weight:600;overflow-wrap:anywhere}
 .strip{display:flex;gap:6px;overflow-x:auto;margin:10px -16px 0;padding:0 16px;scrollbar-width:none}
 .photo{border:0;padding:0;background:var(--panel);border-radius:8px;overflow:hidden;flex:none;display:block}
@@ -91,7 +95,7 @@ main{padding:12px 16px calc(104px + var(--safe-b))}
 
 /* ---------- sheets ---------- */
 .sheet{position:fixed;inset:0;z-index:20;background:rgba(10,14,20,.5);display:flex;align-items:flex-end}
-.sheet-card{background:var(--bg);width:100%;max-width:720px;margin:0 auto;height:calc(100dvh - var(--safe-t) - 12px);overflow-y:auto;overscroll-behavior:contain;border-radius:16px 16px 0 0;padding:0 16px calc(28px + var(--safe-b));outline:0}
+.sheet-card{background:var(--bg);width:100%;max-width:720px;margin:0 auto;height:calc(100dvh - var(--safe-t) - 12px);overflow:hidden auto;overscroll-behavior:contain;border-radius:16px 16px 0 0;padding:0 16px calc(28px + var(--safe-b));outline:0}
 .sheet.fit .sheet-card{height:auto;max-height:calc(100dvh - var(--safe-t) - 40px)}
 .sheet.enter .sheet-card{animation:up .24s cubic-bezier(.2,.8,.2,1)}
 @keyframes up{from{transform:translateY(40%)}}
@@ -142,6 +146,7 @@ h3{font-size:18px;letter-spacing:-.2px;margin:28px 0 8px}
 /* ---------- forms ---------- */
 form.f label,.lbl{display:block;font-size:14px;font-weight:600;margin:16px 0 6px}
 form.f input,form.f textarea,form.f select{width:100%;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;min-height:46px;font-size:16px}
+form.f input[type=date]{appearance:none;-webkit-appearance:none;text-align:left}
 form.f select{appearance:none;-webkit-appearance:none;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%237a8595' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center;padding-right:32px;text-overflow:ellipsis}
 form.f input::placeholder,form.f textarea::placeholder{color:var(--muted);opacity:.75}
 form.f textarea{min-height:92px;resize:vertical;display:block}
@@ -157,6 +162,7 @@ summary{font-weight:650;padding:14px 0;color:var(--accent);min-height:44px}
 
 .result{display:flex;width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;gap:12px;align-items:center;padding:10px 0}
 .result img,.result .noimg{width:54px;height:72px;object-fit:cover;border-radius:8px;background:var(--panel);flex:none}
+.result>span:last-child{min-width:0;flex:1}
 .result b{font-weight:600;overflow-wrap:anywhere}
 
 /* ---------- more ---------- */
