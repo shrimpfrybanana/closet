@@ -227,3 +227,13 @@ form.f .unithead{margin:16px 0 6px}
 [aria-checked=true]>.switch{background:var(--accent)}
 [aria-checked=true]>.switch::after{transform:translateX(20px)}
 .kv+.rows{margin-top:-1px}
+
+/* ---------- matched to a product, or not ---------- */
+h2.group{font-size:18px;margin:32px 0 10px}
+h2.group:first-child,.labelbar+h2.group{margin-top:2px}
+h2.group .muted{font-weight:500;font-variant-numeric:tabular-nums}
+.hint{margin:0 0 12px}
+form.matchbox label{margin:0 0 2px}
+.matchrow{display:flex;gap:8px;margin-top:10px}
+form.f .matchrow input{flex:1;width:auto}
+#aMatchMsg:not(:empty){margin-top:8px}
