@@ -38,8 +38,9 @@ function typeOptionsHTML(cat, type) {
 
 /* ---------- corrections from a file ----------
    header.fixes: { set: [{ id, field, from, to }], photos: [{ photo, from: [item id, try-on id], to: [item id, try-on id] }],
-                   tries: [{ item, try }], review: [{ item, id, photos, why, to }] }
-   `tries` adds a try-on for moved photos to land in. `review` asks the user about photos (review.js).
+                   tries: [{ item, try }], review: [{ item, id, photos, why, to, products }], suggest: [{ item, id, why, products }] }
+   `tries` adds a try-on for moved photos to land in. `review` asks the user about photos,
+   and `suggest` which product an unmatched item is (review.js).
    A value changes only while it is still the one that was checked, so anything edited since then stays as the user left it. */
 async function applyFixes(fixes) {
   const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? ''), changed = new Set();
@@ -63,6 +64,9 @@ async function applyFixes(fixes) {
   }
   for (const { item, ...r } of fixes?.review || []) {
     const it = S.byId.get(item); if (it && r.photos.some(p => allPhotoIds(it).includes(p)) && addReview(it, r)) changed.add(it);
+  }
+  for (const { item, ...r } of fixes?.suggest || []) {
+    const it = S.byId.get(item); if (it && !isMatched(it) && addReview(it, r)) changed.add(it);
   }
   // "updated" is left alone: a correction shouldn't move an item to the top of "Newest first".
   await putMany('items', [...changed].map(storedItem));

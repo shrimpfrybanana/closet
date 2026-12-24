@@ -74,13 +74,14 @@ function tryBodyHTML(it, x) {
   return `${note ? noteHTML(note) : ''}${notesOn(it, x).map(n => noteHTML(n.text, n.date)).join('')}
     ${pids.length ? `<div class="strip" data-of="${esc(it.id)}">${pids.map(photo).join('')}</div>` : ''}`;
 }
+const sortAskHTML = () => `<div class="summary warn"><b>${t('These photos may show more than one size.')}</b><div class="small-text">${t('Your comments name different sizes. Check a suggested split.')}</div><button type="button" class="btn" data-sort>${t('Sort these photos')}</button></div>`;
 // One size and color on the item's page.
 function comboHTML(it, x) {
   const place = tryPlace(it, x), mixed = isMixed(x);
   const line = [matchFor(it, x.size, place), money(x.price, place), dateText(x.date)].filter(Boolean).join(', ');
   return `<section class="combo" data-try="${esc(x.id)}"><div class="combohead">${sticker(x.size)}<span><b>${esc(tryColor(it, x) || (x.size ? t('No color noted') : t('No size or color noted')))}</b><span class="muted small-text">${esc(line)}</span></span>
       <button type="button" class="textbtn" data-sort>${t('Edit')}</button></div>
-    ${mixed ? `<div class="summary warn"><b>${t('These photos may show more than one size.')}</b><div class="small-text">${t('Your comments name different sizes. Check a suggested split.')}</div><button type="button" class="btn" data-sort>${t('Sort these photos')}</button></div>` : ''}
+    ${mixed ? sortAskHTML() : ''}
     ${tryBodyHTML(it, x)}</section>`;
 }
 function bindCombos(it) {

@@ -262,7 +262,7 @@ function cardHTML(it) {
 // Items matched to a product come first, the rest under their own heading. With only one kind, there is nothing to separate.
 function gridHTML(list) {
   const grid = l => `<div class="grid">${cardsHTML(l)}</div>`;
-  if (S.review !== 'All') return reviewHintHTML() + grid(list);
+  if (S.review !== 'All') return reviewHintHTML() + reviewListHTML(list);
   if (S.match !== 'All') return `<p class="muted small-text hint">${t('These have no product number or product link. Open one to add it.')}</p>` + grid(list);
   const yes = list.filter(isMatched), no = list.filter(it => !isMatched(it));
   if (!yes.length || !no.length) return grid(list);
@@ -275,7 +275,8 @@ function renderCloset() {
   $('#countLabel').textContent = list.length === total ? t('{n} items', { n: list.length }) : t('{n} of {total}', { n: list.length, total });
   const main = $('#main');
   if (!S.items.length) { main.innerHTML = labelBannerHTML() + `<div class="empty"><strong>${t('Your closet is empty')}</strong>${t('Import your closet file, or add your first item.')}<br><button class="btn" id="goImport">${t('Import closet file')}</button></div>`; $('#goImport').onclick = () => setTab('more'); return; }
-  main.innerHTML = labelBannerHTML() + (list.length ? gridHTML(list) : `<div class="empty"><strong>${t('Nothing matches')}</strong>${t('Try a shorter search or fewer filters.')}${S.showPrivate ? '' : hiddenMatchHTML(S.items.filter(it => matches(it, 'private')).length)}<br><button class="btn ghost" id="clearAll">${t('Clear search and filters')}</button></div>`);
+  main.innerHTML = labelBannerHTML() + (list.length ? gridHTML(list) : `<div class="empty"><strong>${t(S.review !== 'All' && !S.items.some(needsReview) ? 'All reviewed' : 'Nothing matches')}</strong>${S.review !== 'All' && !S.items.some(needsReview) ? '' : t('Try a shorter search or fewer filters.')}${S.showPrivate ? '' : hiddenMatchHTML(S.items.filter(it => matches(it, 'private')).length)}<br><button class="btn ghost" id="clearAll">${t('Clear search and filters')}</button></div>`);
+  if (S.review !== 'All') bindReviewList(main);
   if (!list.length) $('#clearAll').onclick = () => { clearFilters(); render(); };
   lazyImgs(main);
 }
