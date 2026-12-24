@@ -2,7 +2,7 @@
    It is kept apart from the closet: a mark never adds an item, logs a try-on or changes a status or a count.
    Charts live in IndexedDB (meta "marks") and in backups. Each one:
    { keys: [what identifies the product], colors: [added], sizes: [added], updated,
-     cells: [{ place, color, size, marks: [MARKS key] }] }
+     cells: [{ place, color, size, marks: [MARKS key], auto: [the marks filled in from the closet, see fillmarks.js] }] }
    A cell without a color is that size in any color. A cell without a size is that color in any size, and has no place,
    because only sizes differ between Taiwan and the US. */
 'use strict';
@@ -29,7 +29,7 @@ function joinCharts(list) {
   for (const c of [...list].sort((a, b) => (b.updated || '').localeCompare(a.updated || ''))) {
     out.keys = [...new Set([...out.keys, ...c.keys])];
     out.colors = uniq([...out.colors, ...(c.colors || [])]); out.sizes = uniq([...out.sizes, ...(c.sizes || [])]);
-    out.cells.push(...(c.cells || []).filter(x => !out.cells.some(y => sameCell(x, y))).map(x => ({ ...x, marks: [...x.marks] })));
+    out.cells.push(...(c.cells || []).filter(x => !out.cells.some(y => sameCell(x, y))).map(x => ({ ...x, marks: [...x.marks], ...(x.auto ? { auto: [...x.auto] } : {}) })));
     out.updated ||= c.updated || '';
   }
   return out;
@@ -61,7 +61,7 @@ async function mergeCharts(list) {
 /* ---------- which colors and sizes to show ---------- */
 const noCount = s => String(s || '').replace(/\s*[*×]\s*\d+\s*$/, '').trim(); // "XL *2" → XL
 const chartSize = s => letterSize(s) || noCount(s);
-// What the records mention is listed to save typing. Nothing is marked from it.
+// What the records mention is listed to save typing.
 function chartColors(recs, chart) {
   return uniq([...recs.flatMap(x => [x.color, ...(x.tries || []).map(y => y.color)]).flatMap(c => String(c || '').split(' / ')).map(noCount), ...chart.colors]);
 }
@@ -74,6 +74,7 @@ function chartSizes(recs, chart) {
 
 /* ---------- the chart on a page ---------- */
 function bindChart(box, it, place = placeOf(it)) {
+  fillMarks();
   const shown = groupOf(it), recs = shown.includes(it) ? shown : [it, ...shown];
   const chart = joinCharts(chartsWith(chartKeys(it)));
   let sel = null, adding = '';
@@ -97,7 +98,7 @@ function bindChart(box, it, place = placeOf(it)) {
     const used = Object.keys(MARKS).filter(k => chart.cells.some(c => (!c.place || c.place === place) && c.marks.includes(k)));
     const other = chart.cells.filter(c => c.place === otherPlace(place)).length;
     box.innerHTML = `<h3>${t('Colors and sizes')}</h3>
-      <p class="muted small-text charthint">${t('Tap a square, a color or a size to mark it. Marks are only notes and never change your closet.')}</p>
+      <p class="muted small-text charthint">${t('Filled in from your closet, try-ons and comments. Tap a square, a color or a size to change its marks. Marks are only notes and never change your closet.')}</p>
       <div class="seg" role="group" aria-label="${t('Sizes from')}">${Object.keys(PLACES).map(p => `<button type="button" data-place="${p}" class="${p === place ? 'on' : ''}" aria-pressed="${p === place}">${t(`${PLACES[p]} sizes`)}${p !== place && other ? ` (${other})` : ''}</button>`).join('')}</div>
       ${colors.length || sizes.length ? `<div class="chartwrap"><table class="chart"><tr><td></td>${sizes.map(s => `<th scope="col">${cellHTML('', s, s)}</th>`).join('')}</tr>
         ${colors.map(c => `<tr><th scope="row">${cellHTML(c, '', c)}</th>${sizes.map(s => `<td>${cellHTML(c, s)}</td>`).join('')}</tr>`).join('')}</table></div>` : ''}
@@ -119,8 +120,9 @@ function bindChart(box, it, place = placeOf(it)) {
   function toggle(k) {
     const at = cellAt(sel.color, sel.size), had = marksAt(sel.color, sel.size);
     const marks = had.includes(k) ? had.filter(x => x !== k) : [...had.filter(x => !(MARK_CLASH[k] || []).includes(x)), k];
+    const auto = (chart.cells.find(x => sameCell(x, at))?.auto || []).filter(x => x !== k && marks.includes(x));
     chart.cells = chart.cells.filter(x => !sameCell(x, at));
-    if (marks.length) chart.cells.push({ ...at, marks });
+    if (marks.length) chart.cells.push({ ...at, marks, ...(auto.length ? { auto } : {}) });
     draw(`[data-mark=${k}]`); changed();
   }
   function add(text) {
