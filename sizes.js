@@ -2,7 +2,7 @@
    Taiwan shops sell the Asian size run, which is cut about one letter smaller than the US run (Taiwan L ≈ US M).
    How sure that is depends on the brand, so every match carries a level:
      label  printed on the garment itself (item.labelSizes), so it is used as is
-     chart  the brand's own measurements, or a side-by-side comparison, show the one-letter step
+     chart  this model (models.js) or its brand was checked: the brand's own measurements, or a side-by-side comparison, show the one-letter step
      rough  no comparison found for this brand or cut; the usual one-letter step is assumed */
 'use strict';
 const SIZE_RUN = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL'];
@@ -10,8 +10,9 @@ const SIZE_ALIAS = { '2XS': 'XXS', '2XL': 'XXL', 'XXXL': '3XL', 'XXXXL': '4XL' }
 
 // Brands where the step was checked, and for which cut. Body measurements are in cm.
 const SIZE_BRANDS = [
-  // US product page 485303 and HEATTECH tags give the US ranges; Taiwan tags give waist L 69–75, XL 75–81 against US L 75–81.
-  { re: /uniqlo|優衣庫/i, name: 'Uniqlo', cuts: ['women'] },
+  // Garment measurements on uniqlo.com/us and /jp for the same products, women's, men's and unisex: US M = Japan L.
+  // Tops measured in Taiwan matched Japan's chart. Men's US XXL and 3XL run about 1 cm narrower than Japan's 3XL and 4XL.
+  { re: /uniqlo|優衣庫/i, name: 'Uniqlo', cuts: ['women', 'men'] },
   // nike.com "Asian" and standard size charts, women's and men's tops.
   { re: /\bnike\b|耐吉/i, name: 'Nike', cuts: ['women', 'men'] },
   // Garment measurements, Japan S = US XS (newdenizen.com).
@@ -38,13 +39,14 @@ function matchSize(it, size, place) {
   const own = String(size || '').trim();
   if (!own) return null;
   if (printed && (own === String(it.size || '').trim())) return { place: to, size: printed, level: 'label' };
-  // Bras, shoes, socks and gloves live in Others and don't follow the clothing letters.
-  if (it.cat === 'Others') return null;
+  const step = modelOf(it)?.step;
+  // Bras, shoes, socks and gloves live in Others and don't follow the clothing letters, unless this model was checked.
+  if (it.cat === 'Others' && step === undefined) return null;
   const i = SIZE_RUN.indexOf(letterSize(own));
-  const size2 = i < 0 ? '' : SIZE_RUN[i + (to === 'US' ? -1 : 1)];
+  const size2 = i < 0 ? '' : SIZE_RUN[i + (to === 'US' ? -1 : 1) * (step ?? 1)];
   if (!size2) return null;
   const b = SIZE_BRANDS.find(x => x.re.test(it.brand || ''));
-  return { place: to, size: size2, level: b && b.cuts.includes(cutOf(it)) ? 'chart' : 'rough' };
+  return { place: to, size: size2, level: step !== undefined || b && b.cuts.includes(cutOf(it)) ? 'chart' : 'rough' };
 }
 // "US M", "≈ US M" or "≈ US M (rough)"
 function matchText(m, lang) {

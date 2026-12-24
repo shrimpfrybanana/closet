@@ -66,11 +66,11 @@ async function loadAll() {
   S.byId = new Map(S.items.map(i => [i.id, i]));
   mergeTranslations((await getOne('meta', 'tr'))?.v);
   S.items.forEach(indexItem);
-  await loadLabels();
+  await loadLabels(); await loadModels();
 }
 function indexItem(it) {
   const parts = [it.name, it.brand, it.productNo, it.color, it.size, it.type, it.material, it.comment, it.cat, it.status, it.location, it.gender,
-    ...(it.barcodes || []), ...Object.entries(it.measurements || {}).flat(),
+    ...(it.barcodes || []), ...(it.otherNos || []), ...Object.entries(it.measurements || {}).flat(),
     ...(it.tries || []).flatMap(t => [t.size, t.color, t.note, t.barcode, t.date]),
     ...(it.notes || []).map(n => n.text), ...(it.photoCaptions || []), ...searchWords(it)];
   it._s = parts.filter(Boolean).join(' ').toLowerCase();
@@ -171,6 +171,8 @@ function findByCode(code) {
     const byPn = S.items.filter(it => digitsOf(it.productNo).endsWith(d) || digitsOf(it.productNo) === d);
     if (byPn.length) return byPn;
   }
+  const no = typedNo(c), linked = no ? S.items.filter(it => allNos(it).includes(no)) : [];
+  if (linked.length) return linked;
   return S.items.filter(it => it._s.includes(c.toLowerCase())).slice(0, 20);
 }
 
@@ -361,9 +363,9 @@ function showItem(id) {
   const m = Object.entries(it.measurements || {}).filter(([, v]) => v);
   const lang = itemLang(it), place = placeOf(it), label = k => tIn(lang, k);
   const kv = [[place === 'TW' ? 'Size in the US' : 'Size in Taiwan', matchFor(it, it.size, place)], ['Brand', it.brand], ['Color', show(it, 'color')], ['Price', money(it.price, place)], ['Type', show(it, 'type')], ['Tried / bought in', label(PLACES[place])], ['Where', show(it, 'location')],
-    ['Material', show(it, 'material')], ['Gender', show(it, 'gender')], ['Date', dateText(it.date)], ['Product no.', it.productNo], ['Tag codes', (it.barcodes || []).join('\n')]].filter(([, v]) => v);
+    ['Material', show(it, 'material')], ['Gender', show(it, 'gender')], ['Date', dateText(it.date)], ['Product no.', it.productNo], ['Also sold as', otherNumbers(it).join(', ')], ['US fit', label(fitNote(it))], ['Tag codes', (it.barcodes || []).join('\n')]].filter(([, v]) => v);
   const tries = (it.tries || []).slice().sort(newestFirst);
-  const uniqlo = /uniqlo/i.test(it.brand || '');
+  const uniqlo = /uniqlo/i.test(it.brand || ''), twins = sameModelItems(it);
   openSheet(show(it, 'cat') || t('Item'), `
     ${pids.length ? `<div class="gallery" data-of="${esc(it.id)}">${pids.map(p => photoBtn(p, 'full')).join('')}</div>` : ''}
     <div class="itemhead"><h2>${esc(show(it, 'name') || t('Untitled'))}</h2>${sticker(it.size || triedSizes(it).join(' / '), true)}</div>
@@ -374,6 +376,7 @@ function showItem(id) {
     ${(it.notes || []).length ? `<h3>${label('Notes')}</h3>` + it.notes.slice().sort(newestFirst).map(n => `<div class="try"><div class="muted small-text">${esc(dateText(n.date))}</div><div class="note">${esc(showNote(n.text))}</div></div>`).join('') : ''}
     ${m.length ? `<div class="unithead"><h3>${label('Measurements')}</h3>${unitButton()}</div><div class="measures">${m.map(([k, v]) => `<div class="${String(v).length > 9 ? 'long' : /[-–~]/.test(v) ? 'range' : ''}"><b>${cmHTML(v)}</b><span>${esc(valueIn(lang, 'measure', k))}</span></div>`).join('')}</div>` : ''}
     ${kv.length ? `<h3>${label('Details')}</h3><dl class="kv">${kv.map(([k, v]) => `<dt>${esc(label(k))}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}
+    ${twins.length ? `<h3>${label('Same product, other number')}</h3><div id="aTwins">${twins.map(resultHTML).join('')}</div>` : ''}
     <div class="btnrow">
       <button class="btn small ghost" id="aPhoto">${t('Add photos')}</button>
       <button class="btn small ghost" id="aLink">${t('Scan to link tag')}</button>
@@ -382,6 +385,7 @@ function showItem(id) {
     <button class="btn small danger wide" id="aDel">${t('Delete item')}</button>
   `, () => {
     bindSeg('aStatus', async v => { it.status = v; await saveItem(it); toast(t('Moved to {status}', { status: t(v) })); });
+    $$('#aTwins .result').forEach(r => r.onclick = () => showItem(r.dataset.id));
     $('#aNote').onclick = () => noteForm(it);
     $('#aTry').onclick = () => tryForm(it);
     $('#aPhoto').onclick = async () => { const f = await pickPhotos(); if (!f.length) return; toast(t('Saving photos…')); it.photoIds = [...(await addPhotos(f)), ...(it.photoIds || [])]; await saveItem(it); showItem(it.id); };
@@ -493,6 +497,7 @@ function itemForm(it = null, preset = {}, draft = null) {
     ${val('iPn', 'Product no.', it.productNo)}${val('iDate', 'Date', it.date, 'type="date"')}</div>
     ${val('iMat', 'Material', it.material)}
     <div class="unithead"><label for="iMeas" id="iMeasL">${measLabel()}</label>${unitButton()}</div><textarea id="iMeas" placeholder="${measHint()}">${esc(meas.text())}</textarea>
+    ${val('iNos', 'Other product numbers, separated by commas', (it.otherNos || []).join(', '))}
     ${val('iBc', 'Tag codes, separated by commas', (it.barcodes || []).join(', '))}
     ${val('iUrl', 'Link', it.url)}</details>
     <button class="btn wide save">${t('Save item')}</button>
@@ -501,7 +506,7 @@ function itemForm(it = null, preset = {}, draft = null) {
       return { name: $('#iName').value.trim(), cat, status, brand: $('#iBrand').value.trim(), productNo: $('#iPn').value.trim(),
         size: $('#iSize').value.trim(), color: $('#iColor').value.trim(), price: $('#iPrice').value.trim(), location: $('#iLoc').value.trim(), type: $('#iType').value.trim(),
         date: $('#iDate').value, material: $('#iMat').value.trim(), comment: $('#iCom').value.trim(), measurements: meas.read($('#iMeas').value), url: $('#iUrl').value.trim(),
-        labelSizes: labelsNow(), barcodes: $('#iBc').value.split(',').map(s => s.trim()).filter(Boolean), photoIds: [...pids, ...oldPids], ...(isNew || place !== place0 ? { place } : {}) };
+        otherNos: $('#iNos').value.split(/[,，、]/).map(s => s.trim()).filter(Boolean), labelSizes: labelsNow(), barcodes: $('#iBc').value.split(',').map(s => s.trim()).filter(Boolean), photoIds: [...pids, ...oldPids], ...(isNew || place !== place0 ? { place } : {}) };
     };
     sheetOpts.onUnit = () => { const m = $('#iMeas'); m.value = meas.switched(m.value); m.placeholder = measHint(); $('#iMeasL').textContent = measLabel(); };
     const keepDraft = () => { if (!draft || !S.labels.includes(draft)) return; draft.fields = { ...draft.fields, ...read() }; draft.name2 = $('#iName2').value.trim(); return saveLabels(); };
@@ -526,9 +531,11 @@ function itemForm(it = null, preset = {}, draft = null) {
       if (filled) { changed(); if (isNew) showExisting(sameProduct($('#iPn').value)); }
     });
     drawLabels();
-    const sameProduct = no => { const d = digitsOf(no); return d.length < 6 ? [] : S.items.filter(x => x.id !== it.id && digitsOf(x.productNo).slice(-6) === d.slice(-6)); };
+    const sameProduct = no => sameModelItems({ id: it.id, productNo: no });
+    // Found only through a linked number, so it could be another season's version.
+    const linkedOnly = ex => { const no = productDigits($('#iPn').value); return !!no && ex.every(x => productDigits(x.productNo) !== no && !(x.barcodes || []).some(b => $('#iBc').value.includes(b))); };
     const showExisting = (ex, none = '') => {
-      $('#iExist').innerHTML = ex.length ? `<div class="summary warn"><b>${t('You already have this.')}</b> ${t('Tap it to open it, or keep going to add a new item.')}</div>` + ex.slice(0, 3).map(e => `<div data-open="${esc(e.id)}">${summaryHTML(e)}</div>${draft ? `<button type="button" class="btn wide" data-attach="${esc(e.id)}">${t('Add label to this item')}</button>` : ''}`).join('') : none;
+      $('#iExist').innerHTML = ex.length ? `<div class="summary warn"><b>${t(linkedOnly(ex) ? 'You may already have this under another number.' : 'You already have this.')}</b> ${t('Tap it to open it, or keep going to add a new item.')}</div>` + ex.slice(0, 3).map(e => `<div data-open="${esc(e.id)}">${summaryHTML(e)}</div>${draft ? `<button type="button" class="btn wide" data-attach="${esc(e.id)}">${t('Add label to this item')}</button>` : ''}`).join('') : none;
       $$('#iExist [data-open]').forEach(d => d.onclick = () => showItem(d.dataset.open)); lazyImgs($('#iExist'));
       $$('#iExist [data-attach]').forEach(b => b.onclick = () => addLabelTo(S.byId.get(b.dataset.attach), draft));
     };
@@ -606,7 +613,7 @@ function resultsSheet(title, code, list, onPick, extraHTML = '') {
 function scanFind() {
   scan(t('Find in closet'), code => {
     const m = findByCode(code);
-    if (m.length === 1) return showItem(m[0].id);
+    if (m.length === 1) { showItem(m[0].id); return linkedToast(m[0], code); }
     resultsSheet(t('Scan results'), code, m, it => showItem(it.id));
   }, scanLabel);
 }
@@ -617,7 +624,7 @@ function scanLog() {
       $('#lt').onclick = () => tryForm(it, code); $('#ln').onclick = () => noteForm(it); $('#lo').onclick = () => showItem(it.id);
       if (!(it.barcodes || []).includes(code) && digitsOf(code).length > 8) { it.barcodes = [...(it.barcodes || []), code]; saveItem(it); }
     });
-    if (m.length === 1) return act(m[0]);
+    if (m.length === 1) { act(m[0]); return linkedToast(m[0], code); }
     resultsSheet(t('Which item is this?'), code, m, act, m.length ? '' : `<p class="muted">${t('New tag. Pick the item it belongs to, and next time this tag finds it. Or add a new item.')}</p>`);
   }, scanLabel);
 }
@@ -633,7 +640,7 @@ async function exportBackup() {
     const t = [off, p.thumb.size]; parts.push(p.thumb); off += p.thumb.size;
     meta.push({ id: p.id, time: p.time, caption: p.caption, full: f, thumb: t });
   }
-  const header = new TextEncoder().encode(JSON.stringify({ v: 1, exported: new Date().toISOString(), items, photos: meta, tr: Lang.tr, labels: S.labels }));
+  const header = new TextEncoder().encode(JSON.stringify({ v: 1, exported: new Date().toISOString(), items, photos: meta, tr: Lang.tr, labels: S.labels, models: S.models }));
   const len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, header.length);
   const blob = new Blob([new TextEncoder().encode('CLOSET01'), len, header, ...parts], { type: 'application/octet-stream' });
   const name = `closet-backup-${today()}.closet`;
@@ -667,8 +674,8 @@ async function importFile() {
     step(t('Saving items…'));
     await putMany('items', h.items);
     const words = mergeTranslations(h.tr); if (words) await saveTranslations();
-    await loadAll(); await mergeLabels(h.labels); urlCache.clear();
-    step(''); toast(h.items.length || !words ? t('Imported {n} items, {p} photos', { n: h.items.length, p: n }) : t('Added {n} translations', { n: words })); setTab('closet');
+    await loadAll(); await mergeLabels(h.labels); const models = await mergeModels(h.models); urlCache.clear();
+    step(''); toast(models && !h.items.length ? t('Added numbers and sizes for {n} products', { n: models }) : h.items.length || !words ? t('Imported {n} items, {p} photos', { n: h.items.length, p: n }) : t('Added {n} translations', { n: words })); setTab('closet');
   } catch (e) {
     step(t('Import failed: {why}', { why: e && e.message || e }));
     alert(t('Import failed: {why}', { why: e && e.message || e }));
