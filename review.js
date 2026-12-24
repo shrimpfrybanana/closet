@@ -9,7 +9,7 @@ function reviewsOf(it) {
   const has = new Set(allPhotoIds(it));
   return it.reviews.map(r => ({ ...r, photos: r.photos.filter(p => has.has(p)) })).filter(r => r.photos.length);
 }
-const needsReview = it => reviewsOf(it).length > 0;
+const needsReview = it => reviewsOf(it).length > 0 || needsSorting(it);
 function addReview(it, { id, photos, why, to }) {
   if (it.reviewed?.includes(id) || it.reviews?.some(r => r.id === id)) return false;
   it.reviews = [...(it.reviews || []), { id, photos, why, to }];
@@ -27,7 +27,7 @@ function reviewChipHTML() {
 // Shown above the list. Hidden items are counted here because the chip leaves them out.
 function reviewHintHTML() {
   const hidden = S.showPrivate ? 0 : S.items.filter(it => matches(it, 'private') && needsReview(it)).length;
-  return `<p class="muted small-text hint">${t('Open one to say whether its photos are in the right place.')}</p>${hidden ? `<div class="hint">${hiddenMatchHTML(hidden)}</div>` : ''}`;
+  return `<p class="muted small-text hint">${t('Open one to check its photos.')}</p>${hidden ? `<div class="hint">${hiddenMatchHTML(hidden)}</div>` : ''}`;
 }
 
 const reviewHTML = it => reviewsOf(it).map(r => {
