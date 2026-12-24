@@ -180,7 +180,7 @@ async function keySheet() {
   const link = (url, text) => `<a class="btn ghost" href="${url}" target="_blank" rel="noopener">${t(text)}</a>`;
   openSheet(t('Read labels with Claude'), `<p>${t('Label photos you take are sent to Claude to be read, and each one costs a few cents or less. Nothing else in your closet is sent.')}</p>
     <p>${t('The key stays on this phone and is left out of backups. Anyone who gets it can spend your credit, so set a low monthly limit.')}</p>
-    <div class="btnrow even">${link('https://platform.claude.com/settings/keys', 'Get a key')}${link('https://platform.claude.com/spending/spend-limits', 'Set a spend limit')}</div>
+    <div class="btnrow even">${link('https://platform.claude.com/keys/api-keys', 'Get a key')}${link('https://platform.claude.com/spending/spend-limits', 'Set a spend limit')}</div>
     ${key ? `<div class="summary">${t('Saved key ending in {end}', { end: esc(key.slice(-4)) })}</div>` : ''}
     <form class="f" id="kf"><label for="kIn">${t('Paste your key')}</label><input id="kIn" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-api…">
     <div class="muted small-text" id="kMsg" role="status"></div><button class="btn wide save">${t('Save key')}</button></form>
