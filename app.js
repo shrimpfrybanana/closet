@@ -273,7 +273,7 @@ function renderCloset() {
 }
 function tryHTML(it, x, inItem) {
   const place = tryPlace(it, x), lang = langFor(place), color = valueIn(lang, 'color', x.color), price = money(x.price, place), date = dateText(x.date);
-  const main = inItem ? color || date : valueIn(lang, 'name', it.name);
+  const main = inItem ? color || date : nameIn(lang, it);
   const line = [matchFor(it, x.size, place), ...(inItem ? [color && date, price] : [color, it.brand, price])];
   const head = `<span><span class="t">${esc(main)}</span><span class="muted small-text">${esc(line.filter(Boolean).join(', '))}</span></span>${sticker(x.size)}`;
   return `<div class="try">${inItem ? `<div class="tryhead">${head}</div>` : `<button class="tryhead" data-id="${esc(it.id)}">${head}</button>`}
@@ -310,8 +310,8 @@ async function renderMore() {
     <p class="muted small-text">${t("Importing adds the file to your closet. If an item is in both, the file's version replaces yours.")}</p>
     <div class="rows"><div class="row"><span>${t('Last backup')}</span><span class="muted">${lastBk ? esc(dateText(lastBk)) : t('Never')}</span></div></div>
     <h3>${t('Language')}</h3>
-    <div class="seg" id="langRow" role="group">${[['place', 'By place'], ['zh', 'All Chinese']].map(([m, l]) => `<button class="${Lang.mode === m ? 'on' : ''}" data-lang="${m}" aria-pressed="${Lang.mode === m}">${t(l)}</button>`).join('')}</div>
-    <p class="muted small-text">${t('By place shows each item in the language of where you tried or bought it: Chinese for Taiwan, English for the US.')}</p>
+    <div class="seg" id="langRow" role="group">${[['place', 'By place'], ['zh', 'Chinese names']].map(([m, l]) => `<button class="${Lang.mode === m ? 'on' : ''}" data-lang="${m}" aria-pressed="${Lang.mode === m}">${t(l)}</button>`).join('')}</div>
+    <p class="muted small-text">${t('By place shows each product name in the language of where you tried or bought it: Chinese for Taiwan, English for the US. Chinese names uses the official Chinese name wherever there is one.')}</p>
     ${await keyRowHTML()}
     <h3>${t('In the store')}</h3>
     <div class="rows"><button class="row" id="sizeBtn"><span>${t('Taiwan and US sizes')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="row" id="scanUq"><span>${t('Scan a tag to open it on Uniqlo')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
@@ -492,7 +492,7 @@ function itemForm(it = null, preset = {}, draft = null) {
   const isNew = !it; it = it || { id: 'i' + uid(), created: new Date().toISOString(), status: 'Owned', cat: 'Tops', ...preset };
   const meas = measureLines(it.measurements || {}), measLabel = () => t(Units.unit === 'in' ? 'Measurements in inches, one per line' : 'Measurements in cm, one per line'), measHint = () => '身長: ' + cmText('64');
   const oldPids = isNew ? [] : it.photoIds || [], pids = isNew ? [...(it.photoIds || [])] : [], labelIds = [...(draft ? draft.photoIds : it.labelPhotoIds || [])];
-  const place0 = isNew ? it.place || herePlace() : placeOf(it); let cat = it.cat, status = it.status, place = place0;
+  const name2 = isNew ? '' : otherName(it), place0 = isNew ? it.place || herePlace() : placeOf(it); let cat = it.cat, status = it.status, place = place0;
   // For labels that print both sizes. Other regions already recorded in labelSizes are kept.
   const otherLabel = () => (it.labelSizes || {})[otherPlace(place)] || '';
   const labelsNow = () => {
@@ -515,7 +515,7 @@ function itemForm(it = null, preset = {}, draft = null) {
     ${isNew ? '' : `<span class="lbl">${t('Photos')}</span><div class="thumbs" id="ithumbs"></div><button type="button" class="btn ghost small" id="iPh">${t('Add photos')}</button>
     <span class="lbl">${t('Label')}</span><div id="iLabels"></div><button type="button" class="btn ghost small" id="iLabel">${t('Photograph label')}</button>`}
     <details ${isNew && !draft ? '' : 'open'}><summary>${t('More details')}</summary>
-    ${val('iName2', 'Name in the other language', draft?.name2 || otherName(it.name || ''), `placeholder="${t('中文名稱 or English name')}"`)}
+    ${val('iName2', 'Name in the other language', draft?.name2 || name2, `placeholder="${t('中文名稱 or English name')}"`)}
     ${val('iSize2', 'Size on the label for the other place', otherLabel(), `placeholder="${t('Only if the label prints both')}"`)}
     <div class="two">${val('iType', 'Type', it.type, 'list="types"')}${val('iLoc', 'Where', it.location, `placeholder="${t('Home / US')}"`)}
     ${val('iPn', 'Product no.', it.productNo)}${val('iDate', 'Date', it.date, 'type="date"')}</div>
@@ -585,7 +585,7 @@ function itemForm(it = null, preset = {}, draft = null) {
     }
     $('#if').onsubmit = async e => { e.preventDefault();
       Object.assign(it, read()); if (labelIds.length) it.labelPhotoIds = labelIds;
-      setOtherName(it.name, $('#iName2').value.trim()); await saveTranslations();
+      if ($('#iName2').value.trim() !== name2) { setOtherName(it, $('#iName2').value.trim()); await saveTranslations(); }
       await saveItem(it); if (draft) await removeLabelDraft(draft); toast(t('Item saved')); showItem(it.id); };
   }, { form: true, back: isNew ? null : () => showItem(it.id), action: saveAction('if'), kept: () => !!draft });
 }
@@ -699,7 +699,7 @@ async function importFile() {
     await putMany('items', h.items);
     const words = mergeTranslations(h.tr); if (words) await saveTranslations();
     await loadAll(); await mergeLabels(h.labels); const models = await mergeModels(h.models); urlCache.clear();
-    step(''); toast(models && !h.items.length ? t('Added numbers and sizes for {n} products', { n: models }) : h.items.length || !words ? t('Imported {n} items, {p} photos', { n: h.items.length, p: n }) : t('Added {n} translations', { n: words })); setTab('closet');
+    step(''); toast(models && !h.items.length ? t('Added numbers and sizes for {n} products', { n: models }) : h.items.length || !words ? t('Imported {n} items, {p} photos', { n: h.items.length, p: n }) : t('Added {n} Chinese names', { n: words })); setTab('closet');
   } catch (e) {
     step(t('Import failed: {why}', { why: e && e.message || e }));
     alert(t('Import failed: {why}', { why: e && e.message || e }));
