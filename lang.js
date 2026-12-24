@@ -44,7 +44,7 @@ const ZH = {
   'Note': '備註', 'What do you think of it?': '你覺得怎麼樣？', 'Save note': '儲存備註', 'Note saved': '已儲存備註',
   'Size tried': '試穿尺寸', 'Tag code': '吊牌條碼', 'How did it fit?': '合身嗎？', 
   'Save try-on': '儲存試穿', 'Try-on saved': '已儲存試穿', 'Add item': '新增項目', 'Edit item': '編輯項目', 'Scan tag': '掃描吊牌',
-  'Category': '類別', 'Where': '放在哪裡', 'Home / US': 'Home / US', 'Comment': '評語',
+  'Category': '類別', 'Comment': '評語',
   'Link': '連結',
   'Save': '儲存', 'Scan tag for new item': '掃描新項目的吊牌', 
   // scanner
