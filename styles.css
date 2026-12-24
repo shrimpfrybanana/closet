@@ -174,6 +174,15 @@ main>h3:first-child{margin-top:6px}
 .scan-manual input{flex:1;min-width:0;border-radius:10px;border:0;padding:11px 12px;font-size:16px;background:#fff;color:#17202e}
 .scanner .btn{background:#fff;color:#17202e}
 
+.scan-label{margin:0 16px calc(16px + var(--safe-b))}
+.scan-manual:has(+ .scan-label:not(.hidden)){padding-bottom:12px}
+.strip.labels{margin-bottom:12px}
+.strip.labels .photo{width:auto;height:220px}
+.strip.labels img{height:100%;width:auto;max-width:80vw;object-fit:contain;display:block}
+.labelbar{display:flex;justify-content:space-between;width:100%;border:0;font-weight:600;text-align:left}
+.labelrow{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
+.labelrow .result{border:0;flex:1;min-width:0}
+
 .viewer{position:fixed;inset:0;z-index:40;background:#000;color:#fff;display:flex;flex-direction:column;padding:var(--safe-t) 0 var(--safe-b)}
 .viewbar{display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:0 8px}
 .pages{flex:1;min-height:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
