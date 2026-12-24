@@ -45,20 +45,19 @@ async function mergeLabels(list) {
   await saveLabels();
 }
 
-const labelStripHTML = ids => ids.length ? `<div class="strip labels">${ids.map(p => `<img data-pid="${p}" data-kind="full" alt="${t('Label')}">`).join('')}</div>` : '';
-function bindZoom(root) { $$('img[data-pid]', root).forEach(i => i.onclick = async () => viewer(await photoURL(i.dataset.pid, 'full'))); lazyImgs(root); }
+const labelStripHTML = ids => ids.length ? `<div class="strip labels">${ids.map(p => `<button type="button" class="photo" data-label-photo="${esc(p)}" aria-label="${t('Open photo')}"><img data-pid="${esc(p)}" data-kind="full" alt=""></button>`).join('')}</div>` : '';
+function bindLabelStrip(root, ids) { $$('[data-label-photo]', root).forEach(b => b.onclick = () => viewer({ labelPhotoIds: ids }, b.dataset.labelPhoto)); lazyImgs(root); }
 
 const labelBannerHTML = () => S.labels.length ? `<button class="summary labelbar" id="labelBar">${t('Labels to finish: {n}', { n: S.labels.length })}<span aria-hidden="true">›</span></button>` : '';
 function labelsSheet() {
-  const rows = S.labels.slice().reverse().map(d => `<div class="result" data-label="${d.id}"><img data-pid="${d.photoIds[0]}" alt="">
-    <div class="grow"><div style="font-weight:600">${esc(d.fields.name || [d.fields.brand, d.fields.size].filter(Boolean).join(' · ') || t('Not filled in yet'))}</div>
-    <div class="muted" style="font-size:12px">${esc(new Date(d.created).toLocaleDateString(dateLocale()))}</div></div>
-    <button class="btn ghost small" data-discard="${d.id}">${t('Discard')}</button></div>`).join('');
+  const rows = S.labels.slice().reverse().map(d => `<div class="labelrow"><button type="button" class="result" data-label="${esc(d.id)}"><img data-pid="${esc(d.photoIds[0])}" alt="">
+    <span><b>${esc(d.fields.name || [d.fields.brand, d.fields.size].filter(Boolean).join(', ') || t('Not filled in yet'))}</b><br><span class="muted small-text">${esc(dateText(d.created))}</span></span></button>
+    <button type="button" class="btn ghost small" data-discard="${esc(d.id)}">${t('Discard')}</button></div>`).join('');
   openSheet(t('Labels to finish'), rows || `<div class="empty">${t('No labels waiting.')}</div>`, () => {
     const find = id => S.labels.find(d => d.id === id);
     $$('#sheetBody [data-label]').forEach(r => r.onclick = () => { const d = find(r.dataset.label); itemForm(null, d.fields, d); });
-    $$('#sheetBody [data-discard]').forEach(b => b.onclick = async e => {
-      e.stopPropagation(); const d = find(b.dataset.discard);
+    $$('#sheetBody [data-discard]').forEach(b => b.onclick = async () => {
+      const d = find(b.dataset.discard);
       if (!confirm(t('Discard this label and its photos?'))) return;
       await removeLabelDraft(d);
       for (const p of [...d.photoIds, ...(d.fields.photoIds || [])]) await delOne('photos', p);
