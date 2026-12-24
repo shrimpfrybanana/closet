@@ -145,9 +145,7 @@ const COLORS = { 'OFF WHITE': '米白', 'WHITE': '白色', 'LIGHT GRAY': '淺灰
   'ORANGE': '橘色', 'NATURAL': '自然色', 'LIGHT BEIGE': '淺米', 'BEIGE': '米色', 'WHITE BEIGE': '米白', 'LIGHT BROWN': '淺棕', 'BROWN': '棕色', 'DARK BROWN': '深棕', 'KHAKI': '卡其', 'CREAM': '奶油色', 'YELLOW': '黃色',
   'LIGHT GREEN': '淺綠', 'GREEN': '綠色', 'DARK GREEN': '深綠', 'OLIVE': '橄欖綠', 'LIGHT BLUE': '淺藍', 'BLUE': '藍色', 'DARK BLUE': '深藍', 'NAVY': '海軍藍', 'LIGHT PURPLE': '淺紫', 'PURPLE': '紫色',
   'TNF BLACK': 'TNF 黑', 'WHITE DUNE': '沙丘白' };
-const WORDS = { 'Female': '女', 'Male': '男', 'Unisex': '男女通用', 'Home': '家', 'US': '美國', 'Socks': '襪子', 'Bra': '內衣', 'Underwear': '內褲', 'Shoes': '鞋子', 'Jacket': '外套', 'Details': '細節',
-  'Mid': '中長', 'Long': '長', 'Short': '短' };
-const TYPES = { 'Tops:Short': ['Short sleeve', '短袖'], 'Tops:Long': ['Long sleeve', '長袖'], 'Bottoms:Short': ['Short', '短褲'], 'Bottoms:Long': ['Long', '長褲'] };
+const WORDS = { 'Female': '女', 'Male': '男', 'Unisex': '男女通用', 'Home': '家', 'US': '美國', 'Socks': '襪子', 'Bra': '內衣', 'Underwear': '內褲', 'Shoes': '鞋子', 'Jacket': '外套', 'Details': '細節' };
 const MEASURES = { '胸寬': 'Chest width', '連肩袖長': 'Sleeve (from neck)', '身長': 'Body length', '臀圍': 'Hip', '肩寬': 'Shoulder width', '腰圍': 'Waist', '褲襠 Rise / 內褲側邊長': 'Rise / side length',
   '下擺寬度 Hem': 'Hem width', '大腿寬': 'Thigh width', '褲內襠長 Inseam': 'Inseam', '全長': 'Full length' };
 const MEASURES_ZH = { '褲襠 Rise / 內褲側邊長': '褲襠／內褲側邊長', '下擺寬度 Hem': '下擺寬度', '褲內襠長 Inseam': '褲內襠長' };
@@ -196,18 +194,17 @@ function colorIn(lang, s) {
   })).join(' / ');
 }
 const fabricIn = (lang, s) => lang !== 'zh' ? s : FABRIC.reduce((a, [en, zh]) => a.replace(new RegExp(`\\b${en}\\b`, 'gi'), zh), s);
-function valueIn(lang, field, text, cat) {
+function valueIn(lang, field, text) {
   const s = String(text ?? ''); if (!s) return '';
   const own = Lang.tr[lang][s]; if (own) return own;
   if (field === 'color') return colorIn(lang, s);
   if (field === 'material') return fabricIn(lang, s);
   if (field === 'measure') return (lang === 'zh' ? MEASURES_ZH[s] || WORDS[s] : MEASURES[s]) || s;
-  if (field === 'type') { const y = TYPES[cat + ':' + s]; if (y) return y[lang === 'zh' ? 1 : 0]; }
   if (field === 'type' || field === 'location') return (lang === 'zh' && WORDS[s]) || s;
   if (field === 'gender') return lang === 'zh' ? s.split(', ').map(g => WORDS[g] || g).join('、') : s;
   return tIn(lang, s);
 }
-const show = (it, field) => valueIn(itemLang(it), field, it[field], it.cat);
+const show = (it, field) => valueIn(itemLang(it), field, it[field]);
 // Notes and comments are the user's own words, so they're translated only in all-Chinese mode.
 const showNote = s => Lang.mode === 'zh' ? Lang.tr.zh[s] || (s || '').replace(/^Tags: /m, '標籤：') : s || '';
 function money(price, place) {
@@ -218,7 +215,7 @@ function money(price, place) {
 function searchWords(it) {
   const out = [];
   for (const l of ['zh', 'en']) {
-    for (const f of ['name', 'color', 'type', 'material', 'cat', 'status', 'location', 'gender']) out.push(valueIn(l, f, it[f], it.cat));
+    for (const f of ['name', 'color', 'type', 'material', 'cat', 'status', 'location', 'gender']) out.push(valueIn(l, f, it[f]));
     for (const x of it.tries || []) out.push(valueIn(l, 'color', x.color));
   }
   for (const s of [it.comment, ...(it.tries || []).map(x => x.note), ...(it.notes || []).map(n => n.text)]) out.push(Lang.tr.zh[s]);

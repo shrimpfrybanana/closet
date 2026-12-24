@@ -69,6 +69,7 @@ async function loadAll() {
   await loadLabels(); await loadModels();
 }
 function indexItem(it) {
+  it.type = cleanType(it);
   const parts = [it.name, it.brand, it.productNo, it.color, it.size, it.type, it.material, it.comment, it.cat, it.status, it.location, it.gender,
     ...(it.barcodes || []), ...(it.otherNos || []), ...Object.entries(it.measurements || {}).flat(),
     ...(it.tries || []).flatMap(t => [t.size, t.color, t.note, t.barcode, t.date]),
@@ -77,10 +78,11 @@ function indexItem(it) {
   it._t = it.updated || it.created || it.date || '';
 }
 const saveTranslations = () => putOne('meta', { k: 'tr', v: Lang.tr });
+// Without the fields that are only worked out for searching and sorting.
+function storedItem(it) { const { _s, _t, ...clean } = it; return clean; }
 async function saveItem(it) {
   it.updated = new Date().toISOString();
-  const clean = { ...it }; delete clean._s; delete clean._t;
-  await putOne('items', clean);
+  await putOne('items', storedItem(it));
   indexItem(it);
   if (!S.byId.has(it.id)) S.items.push(it);
   S.byId.set(it.id, it);
@@ -201,7 +203,7 @@ function matches(it, skip = '') {
     (skip === 'status' || S.status === 'All' || it.status === S.status) &&
     (skip === 'match' || S.match === 'All' || !isMatched(it)) &&
     (S.brand === 'All' || brandKey(it.brand) === S.brand) &&
-    (S.type === 'All' || it.type === S.type) &&
+    (skip === 'type' || S.type === 'All' || it.type === S.type) &&
     terms.every(t => it._s.includes(t));
 }
 function filtered() {
@@ -220,22 +222,22 @@ function brandList() {
 const moreFilters = () => (S.brand !== 'All') + (S.type !== 'All') + (S.sort !== 'recent');
 function clearFilters() { S.cat = S.status = S.brand = S.type = S.match = 'All'; S.sort = 'recent'; S.q = ''; $('#q').value = ''; }
 function renderFilters() {
-  const old = $('#filters .chips'); const x = old ? old.scrollLeft : 0;
+  const rows = ['.types', '.main'].map(c => ['#filters ' + c, $('#filters ' + c)?.scrollLeft || 0]);
   const pool = S.items.filter(it => matches(it, 'status')); const n = moreFilters();
   const loose = S.items.filter(it => matches(it, 'match') && !isMatched(it)).length, looseOn = S.match !== 'All';
-  $('#filters').innerHTML = `<div class="cats">${['All', ...CATS].map(c => `<button data-g="cat" data-v="${c}" class="${S.cat === c ? 'on' : ''}" aria-pressed="${S.cat === c}">${esc(t(c))}</button>`).join('')}</div>
-    <div class="chips"><button class="chip ${n ? 'on' : ''}" id="openFilters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg><span>${t('Filter')}</span>${n ? `<span class="n">${n}</span>` : ''}</button>
+  $('#filters').innerHTML = `<div class="cats">${['All', ...CATS].map(c => `<button data-g="cat" data-v="${c}" class="${S.cat === c ? 'on' : ''}" aria-pressed="${S.cat === c}">${esc(t(c))}</button>`).join('')}</div>${typeChipsHTML()}
+    <div class="chips main"><button class="chip ${n ? 'on' : ''}" id="openFilters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg><span>${t('Filter')}</span>${n ? `<span class="n">${n}</span>` : ''}</button>
     ${loose || looseOn ? `<button class="chip ${looseOn ? 'on' : ''}" data-g="match" data-v="no" aria-pressed="${looseOn}"><span>${t('Not matched')}</span><span class="n">${loose}</span></button>` : ''}
     ${STATUSES.map(s => `<button class="chip ${S.status === s ? 'on' : ''}" data-g="status" data-v="${s}" aria-pressed="${S.status === s}"><span>${esc(t(s))}</span><span class="n">${pool.filter(i => i.status === s).length}</span></button>`).join('')}</div>`;
-  $('#filters .chips').scrollLeft = x;
+  rows.forEach(([c, x]) => { if ($(c)) $(c).scrollLeft = x; });
 }
 function filterSheet() {
-  const types = [...new Set(S.items.map(i => i.type).filter(Boolean))].sort();
+  const types = typesIn(S.items.filter(i => S.cat === 'All' || i.cat === S.cat));
   const opts = (arr, on) => arr.map(([v, l]) => `<option value="${esc(v)}" ${v === on ? 'selected' : ''}>${esc(l)}</option>`).join('');
   const btn = () => { const n = filtered().length; $('#fDone').textContent = n === 1 ? t('Show 1 item') : t('Show {n} items', { n }); };
   openSheet(t('Filter and sort'), `<form class="f" id="ff">
     <label for="fBrand">${t('Brand')}</label><select id="fBrand">${opts([['All', t('All brands')], ...brandList().map(b => [b.k, `${b.name} (${b.n})`])], S.brand)}</select>
-    <label for="fType">${t('Type')}</label><select id="fType">${opts([['All', t('All types')], ...types.map(y => [y, valueIn(uiLang(), 'type', y)])], S.type)}</select>
+    <label for="fType">${t('Type')}</label><select id="fType">${opts([['All', t('All types')], ...types.map(y => [y, typeLabel(y)])], S.type)}</select>
     <label for="fSort">${t('Sort by')}</label><select id="fSort">${opts([['recent', t('Newest first')], ['name', t('Name')], ['brand', t('Brand')], ['price', t('Price, high to low')]], S.sort)}</select>
     <button class="btn wide save" id="fDone"></button></form>`, () => {
     btn();
@@ -517,7 +519,7 @@ function itemForm(it = null, preset = {}, draft = null) {
     <details ${isNew && !draft ? '' : 'open'}><summary>${t('More details')}</summary>
     ${val('iName2', 'Name in the other language', draft?.name2 || otherName(it.name || ''), `placeholder="${t('中文名稱 or English name')}"`)}
     ${val('iSize2', 'Size on the label for the other place', otherLabel(), `placeholder="${t('Only if the label prints both')}"`)}
-    <div class="two">${val('iType', 'Type', it.type, 'list="types"')}${val('iLoc', 'Where', it.location, `placeholder="${t('Home / US')}"`)}
+    <div class="two"><div><label for="iType">${t('Type')}</label><select id="iType">${typeOptionsHTML(cat, it.type)}</select></div>${val('iLoc', 'Where', it.location, `placeholder="${t('Home / US')}"`)}
     ${val('iPn', 'Product no.', it.productNo)}${val('iDate', 'Date', it.date, 'type="date"')}</div>
     ${val('iMat', 'Material', it.material)}
     <div class="unithead"><label for="iMeas" id="iMeasL">${measLabel()}</label>${unitButton()}</div><textarea id="iMeas" placeholder="${measHint()}">${esc(meas.text())}</textarea>
@@ -525,10 +527,10 @@ function itemForm(it = null, preset = {}, draft = null) {
     ${val('iBc', 'Tag codes, separated by commas', (it.barcodes || []).join(', '))}
     ${val('iUrl', 'Link', it.url)}</details>
     <button class="btn wide save">${t('Save item')}</button>
-    ${list('brands', 'brand')}${list('types', 'type')}</form>`, () => {
+    ${list('brands', 'brand')}</form>`, () => {
     const read = () => {
       return { name: $('#iName').value.trim(), cat, status, brand: $('#iBrand').value.trim(), productNo: $('#iPn').value.trim(),
-        size: $('#iSize').value.trim(), color: $('#iColor').value.trim(), price: $('#iPrice').value.trim(), location: $('#iLoc').value.trim(), type: $('#iType').value.trim(),
+        size: $('#iSize').value.trim(), color: $('#iColor').value.trim(), price: $('#iPrice').value.trim(), location: $('#iLoc').value.trim(), type: $('#iType').value,
         date: $('#iDate').value, material: $('#iMat').value.trim(), comment: $('#iCom').value.trim(), measurements: meas.read($('#iMeas').value), url: $('#iUrl').value.trim(),
         otherNos: $('#iNos').value.split(/[,，、]/).map(s => s.trim()).filter(Boolean), labelSizes: labelsNow(), barcodes: $('#iBc').value.split(',').map(s => s.trim()).filter(Boolean), photoIds: [...pids, ...oldPids], ...(isNew || place !== place0 ? { place } : {}) };
     };
@@ -539,7 +541,7 @@ function itemForm(it = null, preset = {}, draft = null) {
     $('#if').oninput = () => { showMatch(); keepDraft(); }; showMatch();
     // The label box is about the other place, so it changes along with the place.
     bindSeg('iPlace', v => { place = v; $('#iSize2').value = otherLabel(); changed(); });
-    bindSeg('iCat', v => { cat = v; changed(); }); bindSeg('iSt', v => { status = v; changed(); });
+    bindSeg('iCat', v => { cat = v; $('#iType').innerHTML = typeOptionsHTML(cat, cat === it.cat ? it.type : ''); changed(); }); bindSeg('iSt', v => { status = v; changed(); });
     photoField('#iPh', '#ithumbs', pids, changed);
     const drawLabels = () => {
       $('#iLabels').innerHTML = labelStripHTML(labelIds) + '<div id="iRead" class="muted small-text" role="status"></div>';
@@ -698,8 +700,8 @@ async function importFile() {
     step(t('Saving items…'));
     await putMany('items', h.items);
     const words = mergeTranslations(h.tr); if (words) await saveTranslations();
-    await loadAll(); await mergeLabels(h.labels); const models = await mergeModels(h.models); urlCache.clear();
-    step(''); toast(models && !h.items.length ? t('Added numbers and sizes for {n} products', { n: models }) : h.items.length || !words ? t('Imported {n} items, {p} photos', { n: h.items.length, p: n }) : t('Added {n} translations', { n: words })); setTab('closet');
+    await loadAll(); await mergeLabels(h.labels); const models = await mergeModels(h.models), fixed = await applyFixes(h.fixes); urlCache.clear();
+    step(''); toast(h.fixes ? (fixed ? t('Corrected {n} items', { n: fixed }) : t('Nothing to correct')) : models && !h.items.length ? t('Added numbers and sizes for {n} products', { n: models }) : h.items.length || !words ? t('Imported {n} items, {p} photos', { n: h.items.length, p: n }) : t('Added {n} translations', { n: words })); setTab('closet');
   } catch (e) {
     step(t('Import failed: {why}', { why: e && e.message || e }));
     alert(t('Import failed: {why}', { why: e && e.message || e }));
@@ -715,7 +717,7 @@ async function boot() {
   $('#scanFind').onclick = () => S.tab === 'tries' ? scanLog() : scanFind();
   let qt; $('#q').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value.trim(); render(); }, 120); };
   $('#filters').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (e.target.closest('#openFilters')) return filterSheet(); if (!b) return;
-    const g = b.dataset.g, v = b.dataset.v; S[g] = g !== 'cat' && S[g] === v ? 'All' : v; window.scrollTo(0, 0); render(); });
+    const g = b.dataset.g, v = b.dataset.v; S[g] = g !== 'cat' && S[g] === v ? 'All' : v; if (g === 'cat') S.type = 'All'; window.scrollTo(0, 0); render(); });
   const openPhoto = e => { const p = e.target.closest('[data-photo]'); if (p) viewer(S.byId.get(p.closest('[data-of]').dataset.of), p.dataset.photo); return !!p; };
   $('#main').addEventListener('click', e => { if (openPhoto(e)) return; if (e.target.closest('#labelBar')) return labelsSheet(); const c = e.target.closest('[data-id]'); if (c) showItem(c.dataset.id); });
   $('#sheetBody').addEventListener('click', openPhoto);
