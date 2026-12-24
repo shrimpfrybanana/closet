@@ -75,7 +75,7 @@ const ownsSeveral = it => it.status === 'Owned' && !isGuess(it) && totalOf(piece
 function guessHTML(it, total) {
   const wrote = [it.size, it.color].filter(Boolean).map(s => `“${sizeText(s)}”`).join(', ');
   return `<div class="summary warn"><b>${t('Do you have {n} of these?', { n: total })}</b><div class="small-text">${t('This is a guess from what was noted: {what}. Correct any piece below, then confirm.', { what: esc(wrote) })}</div>
-    <div class="btnrow even"><button type="button" class="btn" id="pcYes">${t('Yes, {n} pieces', { n: total })}</button><button type="button" class="btn ghost" id="pcOne">${t('No, only one')}</button></div></div>`;
+    <div class="btnrow even" data-stage><button type="button" class="btn" id="pcYes">${t('Yes, {n} pieces', { n: total })}</button><button type="button" class="btn ghost" id="pcOne">${t('No, only one')}</button></div></div>`;
 }
 // The part of an item's page about its pieces and where they are. With one piece it is only the location.
 function drawPieces(it) {
@@ -87,14 +87,21 @@ function drawPieces(it) {
   $$('[data-piece]', box).forEach(b => b.onclick = () => pieceSheet(it, +b.dataset.piece));
   const on = (id, f) => { if ($(id, box)) $(id, box).onclick = f; };
   on('#aLoc', () => locSheet(it)); on('#pcMove', () => locSheet(it)); on('#pcAdd', () => pieceSheet(it));
-  on('#pcYes', async () => { await savePieces(it, list, false); showItem(it.id); });
-  on('#pcOne', async () => { it.pieces = [{ id: uid(), note: '', n: 1 }]; delete it.piecesGuess; await saveItem(it); showItem(it.id); });
+  const mark = () => ['#pcYes', '#pcOne'].forEach(id => { const b = $(id, box); if (!b) return; b.classList.toggle('picked', staged('guess') === id); b.setAttribute('aria-pressed', staged('guess') === id); });
+  const answer = (id, f) => on(id, () => {
+    if (staged('guess') === id) unstage('guess');
+    else stage('guess', { value: id, text: $(id, box).textContent, undo: mark, done: to => refreshItem(it, to), apply: async () => { await f(); toast(t('Saved')); } });
+    mark();
+  });
+  answer('#pcYes', () => savePieces(it, list, false));
+  answer('#pcOne', () => { it.pieces = [{ id: uid(), note: '', n: 1 }]; delete it.piecesGuess; return saveItem(it); });
 }
 
 /* ---------- one piece ----------
-   No index: a new piece, starting from the last one. split: one of a counted row, to follow on its own. */
-function pieceSheet(it, index = -1, split = false) {
-  const list = piecesOf(it), isNew = index < 0 || split, row = list[isNew && !split ? list.length - 1 : index];
+   No index: a new piece, starting from the last one. split: one of a counted row, to follow on its own.
+   list: the pieces with changes typed just before a split. They are saved together with it. */
+function pieceSheet(it, index = -1, split = false, list = piecesOf(it)) {
+  const isNew = index < 0 || split, row = list[isNew && !split ? list.length - 1 : index];
   const p = isNew ? { ...row, id: '', note: '', n: 1, ...(split ? {} : { location: it.location || '' }) } : row, several = totalOf(list) > 1, back = () => showItem(it.id);
   const chips = it.cat === 'Others' ? [] : SIZES;
   openSheet(t(split ? 'Track one separately' : isNew ? 'Add another one' : 'Piece'), `<div class="muted">${esc(show(it, 'name') || t('Untitled'))}</div><form class="f" id="pcF">
@@ -121,14 +128,13 @@ function pieceSheet(it, index = -1, split = false) {
     $('#pcF').onsubmit = e => { e.preventDefault();
       if (split) row.n--;
       done(isNew ? [...list, read()] : list.map(x => x === row ? read() : x), t(isNew && !split ? 'Added, you have {n}' : 'Saved', { n: totalOf(list) + count() })); };
-    if ($('#pcSplit')) $('#pcSplit').onclick = async () => {
-      const now = sheetOpts.dirty ? read() : row; // what was typed counts too
-      if (sheetOpts.dirty) await savePieces(it, list.map(x => x === row ? now : x));
-      pieceSheet(it, piecesOf(it).findIndex(x => samePiece(x, now)), true);
+    if ($('#pcSplit')) $('#pcSplit').onclick = () => {
+      const dirty = sheetOpts.dirty, now = dirty ? read() : row; // what was typed counts too
+      pieceSheet(it, list.indexOf(row), true, list.map(x => x === row ? now : x)); sheetOpts.dirty = dirty;
     };
     if (!$('#pcGone')) return;
     const without = n => list.map(x => x === row ? { ...x, n: x.n - n } : x).filter(x => x.n > 0);
-    $('#pcGone').onclick = async () => { await saveItem(recycledCopy(it, read())); await done(without(1), t('Moved to {status}', { status: t('Recycled') })); };
+    $('#pcGone').onclick = async () => { if (!confirm(t(p.n > 1 ? 'Move one to Recycled?' : 'Move this piece to Recycled?'))) return; await saveItem(recycledCopy(it, read())); await done(without(1), t('Moved to {status}', { status: t('Recycled') })); };
     $('#pcDel').onclick = () => { if (confirm(t('Remove from this item? If you gave it away, use Recycled instead to keep a record.'))) done(without(row.n), t('Removed')); };
   }, { form: true, back, action: saveAction('pcF') });
 }

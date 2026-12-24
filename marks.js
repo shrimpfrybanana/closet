@@ -73,10 +73,14 @@ function chartSizes(recs, chart) {
 }
 
 /* ---------- the chart on a page ---------- */
-function bindChart(box, it) {
+function bindChart(box, it, place = placeOf(it)) {
   const shown = groupOf(it), recs = shown.includes(it) ? shown : [it, ...shown];
   const chart = joinCharts(chartsWith(chartKeys(it)));
-  let place = placeOf(it), sel = null, adding = '';
+  let sel = null, adding = '';
+  const state = () => JSON.stringify([chart.colors, chart.sizes, chart.cells.map(c => JSON.stringify([c.place, c.color, c.size, [...c.marks].sort()])).sort()]);
+  let saved = state();
+  const changed = () => state() === saved ? unstage('chart') : stage('chart', { text: t('Color and size marks'), undo: () => bindChart(box, it, place),
+    apply: async () => { await saveChart(it, structuredClone(chart)); saved = state(); toast(t('Marks saved')); } });
   const cellAt = (color, size) => ({ place: size ? place : '', color, size });
   const marksAt = (color, size) => chart.cells.find(x => sameCell(x, cellAt(color, size)))?.marks || [];
   const nameOf = (color, size) => [color || t('Any color'), size || t('any size')].join(', ');
@@ -112,28 +116,28 @@ function bindChart(box, it) {
       <div class="picks">${Object.entries(MARKS).map(([k, [name, svg]]) => `<button type="button" class="chip ${marks.includes(k) ? 'on' : ''}" data-mark="${k}" aria-pressed="${marks.includes(k)}">${svg}<span>${t(name)}</span></button>`).join('')}</div>
       ${own ? `<button type="button" class="textbtn danger" data-drop>${t(color ? 'Remove this color' : 'Remove this size')}</button>` : ''}</div>`;
   }
-  async function toggle(k) {
+  function toggle(k) {
     const at = cellAt(sel.color, sel.size), had = marksAt(sel.color, sel.size);
     const marks = had.includes(k) ? had.filter(x => x !== k) : [...had.filter(x => !(MARK_CLASH[k] || []).includes(x)), k];
     chart.cells = chart.cells.filter(x => !sameCell(x, at));
     if (marks.length) chart.cells.push({ ...at, marks });
-    draw(`[data-mark=${k}]`); await saveChart(it, chart);
+    draw(`[data-mark=${k}]`); changed();
   }
-  async function add(text) {
+  function add(text) {
     const isColor = adding === 'color', v = isColor ? text.trim() : chartSize(text); if (!v) return;
     const have = (isColor ? chartColors : chartSizes)(recs, chart).find(x => sameText(x, v));
     if (!have) (isColor ? chart.colors : chart.sizes).push(v);
     sel = { color: isColor ? have || v : '', size: isColor ? '' : have || v }; adding = '';
-    draw('.cell[aria-pressed=true]'); if (!have) await saveChart(it, chart);
+    draw('.cell[aria-pressed=true]'); if (!have) changed();
   }
-  async function drop() {
+  function drop() {
     const k = sel.color ? 'color' : 'size', v = sel[k], list = k + 's';
     if (chart.cells.some(c => sameText(c[k], v)) && !confirm(t('Remove {name} and its marks?', { name: v }))) return;
     chart.cells = chart.cells.filter(c => !sameText(c[k], v)); chart[list] = chart[list].filter(x => !sameText(x, v));
-    sel = null; draw(); await saveChart(it, chart);
+    sel = null; draw(); changed();
   }
   box.onclick = e => {
-    const b = e.target.closest('button'); if (!b) return;
+    const b = e.target.closest('button'); if (!b || Pending.busy) return;
     const d = b.dataset;
     if (b.classList.contains('cell')) { sel = sel && sel.color === d.color && sel.size === d.size ? null : { color: d.color, size: d.size }; adding = ''; draw(`.cell[data-color="${CSS.escape(d.color)}"][data-size="${CSS.escape(d.size)}"]`); }
     else if (d.place) { place = d.place; draw(`[data-place=${place}]`); }

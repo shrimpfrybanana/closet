@@ -90,21 +90,25 @@ async function markPhoto(p, hide) {
   lazyImgs(document); renderEye(); toast(t(hide ? 'Photo hidden' : 'This photo will always show'));
 }
 // The button under a full-screen photo.
-function photoMarkHTML(p) {
+function photoMarkHTML(p, hidden = isPrivatePhoto(p)) {
   if (isCovered(p)) return showPhotosBtn();
-  return `<button type="button" class="btn small ghost" id="viewerMark">${t(isPrivatePhoto(p) ? 'Always show this photo' : 'Hide this photo')}</button>`;
+  return `<button type="button" class="btn small ghost" id="viewerMark" data-stage>${t(hidden ? 'Always show this photo' : 'Hide this photo')}</button>`;
 }
 const privateRowsHTML = () => `<h3>${t('Hidden photos')}</h3>
     ${segHTML('privSeg', ['Hidden', 'Showing'], S.showPrivate ? 'Showing' : 'Hidden')}
     <p class="muted small-text">${t('Your photos of underwear, bras and Heattech layers are covered until you show them, here or with the eye button. Shop pictures always show. Yours are covered again when you leave the app.')} ${t('To cover or show one photo, open it full screen. To do it for a whole item, use "Hide my photos of this item" on its page.')}</p>`;
-const privateSwitchHTML = it => `<div class="rows"><button type="button" class="row" id="aPriv" role="switch" aria-checked="${!!isPrivate(it)}"><span>${t('Hide my photos of this item')}</span><span class="switch"></span></button></div>`;
+const privateSwitchHTML = it => `<div class="rows"><button type="button" class="row" id="aPriv" data-stage role="switch" aria-checked="${!!isPrivate(it)}"><span>${t('Hide my photos of this item')}</span><span class="switch"></span></button></div>`;
 // Switching the whole item starts over: marks on its single photos are dropped.
 function bindPrivateSwitch(it) {
-  $('#aPriv').onclick = async () => {
-    it.private = !isPrivate(it); ownPhotos(it).forEach(p => { delete S.photoMarks[p]; });
-    await savePhotoMarks(); await saveItem(it);
-    $('#aPriv').setAttribute('aria-checked', it.private); lazyImgs(document);
-    toast(t(it.private ? 'Your photos of this item are hidden' : 'Your photos of this item are showing'));
+  const b = $('#aPriv'), draw = on => b.setAttribute('aria-checked', !!on);
+  b.onclick = () => {
+    const on = !(staged('private') ?? isPrivate(it)); draw(on);
+    if (on === !!isPrivate(it)) return unstage('private');
+    stage('private', { value: on, text: t(on ? 'Hide my photos of this item' : 'Show my photos of this item'), undo: () => draw(isPrivate(it)), apply: async () => {
+      it.private = on; ownPhotos(it).forEach(p => { delete S.photoMarks[p]; });
+      await savePhotoMarks(); await saveItem(it); lazyImgs(document);
+      toast(t(on ? 'Your photos of this item are hidden' : 'Your photos of this item are showing'));
+    } });
   };
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.showPrivate) setShowPrivate(false); });

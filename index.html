@@ -68,14 +68,19 @@
 </div>
 
 <div id="viewer" class="viewer hidden" role="dialog" aria-modal="true" aria-label="Photos" data-t-label="Photos">
-  <div class="viewbar"><button class="textbtn light" id="viewerClose" data-t="Close">Close</button><span id="viewerCount"></span><button class="textbtn light" id="viewerCover" data-t="Use as cover">Use as cover</button></div>
+  <div class="viewbar"><button class="textbtn light" id="viewerClose" data-t="Close">Close</button><span id="viewerCount"></span><button class="textbtn light" id="viewerCover" data-stage data-t="Use as cover">Use as cover</button></div>
   <div class="pages" id="viewerPages"></div>
   <div class="viewerinfo" id="viewerInfo"></div>
+</div>
+<div id="saveBar" class="savebar hidden" role="region" aria-label="Unsaved changes">
+  <span role="status"><b>Not saved yet</b><span id="saveText"></span></span>
+  <button type="button" class="btn small ghost" id="saveCancel">Cancel</button><button type="button" class="btn small" id="saveOk">Save</button>
 </div>
 <div id="toast" class="toast hidden" role="status"></div>
 
 <script src="vendor/html5-qrcode.min.js"></script>
 <script src="lang.js"></script>
+<script src="pending.js"></script>
 <script src="units.js"></script>
 <script src="types.js"></script>
 <script src="models.js"></script>
