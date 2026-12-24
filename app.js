@@ -39,7 +39,7 @@ function putMany(store, arr) {
 }
 
 /* ---------- state ---------- */
-const S = { items: [], byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', match: 'All', review: 'All', loc: 'All', q: '', showPrivate: false };
+const S = { items: [], charts: [], byId: new Map(), photoMeta: new Map(), labels: [], tab: 'closet', cat: 'All', status: 'All', sort: 'recent', brand: 'All', type: 'All', match: 'All', review: 'All', loc: 'All', q: '', showPrivate: false };
 const urlCache = new Map();
 async function photoURL(id, kind = 'thumb') {
   const key = id + ':' + kind;
@@ -66,7 +66,7 @@ async function loadAll() {
   S.byId = new Map(S.items.map(i => [i.id, i]));
   mergeTranslations((await getOne('meta', 'tr'))?.v);
   S.items.forEach(indexItem);
-  await loadLabels(); await loadModels();
+  await loadLabels(); await loadModels(); await loadCharts();
 }
 function indexItem(it) {
   it.type = cleanType(it);
@@ -404,6 +404,7 @@ function showItem(id) {
       <div class="muted small-text">${t('Add its product number, or paste the link to its page.')}</div>
       <div class="matchrow"><input id="aMatchIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t('485303 or https://…')}"><button class="btn">${t('Save')}</button></div>
       <div class="small-text" id="aMatchMsg" role="status"></div></form>`}
+    <div id="aChart"></div>
     ${tries.length ? `<h3>${label('Try-ons')}</h3>` + tries.map(x => tryHTML(it, x, true)).join('') : ''}
     ${(it.notes || []).length ? `<h3>${label('Notes')}</h3>` + it.notes.slice().sort(newestFirst).map(n => `<div class="try"><div class="muted small-text">${esc(dateText(n.date))}</div><div class="note">${esc(showNote(n.text))}</div></div>`).join('') : ''}
     ${m.length ? `<div class="unithead"><h3>${label('Measurements')}</h3>${unitButton()}</div><div class="measures">${m.map(([k, v]) => `<div class="${String(v).length > 9 ? 'long' : /[-–~]/.test(v) ? 'range' : ''}"><b>${cmHTML(v)}</b><span>${esc(valueIn(lang, 'measure', k))}</span></div>`).join('')}</div>` : ''}
@@ -419,7 +420,7 @@ function showItem(id) {
   `, () => {
     bindSeg('aStatus', async v => { it.status = v; $('#aLoc').classList.toggle('hidden', !wantsLoc(it)); await saveItem(it); toast(t('Moved to {status}', { status: t(v) })); });
     $$('#aTwins .result').forEach(r => r.onclick = () => showItem(r.dataset.id));
-    bindPrivateSwitch(it); bindReviews(it);
+    bindPrivateSwitch(it); bindReviews(it); bindChart($('#aChart'), it);
     $('#aLoc').onclick = () => locSheet(it);
     $('#aNote').onclick = () => noteForm(it);
     if ($('#aMatch')) $('#aMatch').onsubmit = async e => { e.preventDefault();
@@ -681,7 +682,7 @@ async function exportBackup() {
     const t = [off, p.thumb.size]; parts.push(p.thumb); off += p.thumb.size;
     meta.push({ id: p.id, time: p.time, caption: p.caption, full: f, thumb: t });
   }
-  const header = new TextEncoder().encode(JSON.stringify({ v: 1, exported: new Date().toISOString(), items, photos: meta, tr: Lang.tr, labels: S.labels, models: S.models }));
+  const header = new TextEncoder().encode(JSON.stringify({ v: 1, exported: new Date().toISOString(), items, photos: meta, tr: Lang.tr, labels: S.labels, models: S.models, marks: S.charts }));
   const len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, header.length);
   const blob = new Blob([new TextEncoder().encode('CLOSET01'), len, header, ...parts], { type: 'application/octet-stream' });
   const name = `closet-backup-${today()}.closet`;
@@ -715,7 +716,7 @@ async function importFile() {
     step(t('Saving items…'));
     await putMany('items', h.items);
     const words = mergeTranslations(h.tr); if (words) await saveTranslations();
-    await loadAll(); await mergeLabels(h.labels); const models = await mergeModels(h.models), fixed = await applyFixes(h.fixes); urlCache.clear();
+    await loadAll(); await mergeLabels(h.labels); await mergeCharts(h.marks); const models = await mergeModels(h.models), fixed = await applyFixes(h.fixes); urlCache.clear();
     step(''); toast(h.fixes ? (fixed ? t('Corrected {n} items', { n: fixed }) : t('Nothing to correct')) : models && !h.items.length ? t('Added numbers and sizes for {n} products', { n: models }) : h.items.length || !words ? t('Imported {n} items, {p} photos', { n: h.items.length, p: n }) : t('Added {n} Chinese names', { n: words })); setTab('closet');
   } catch (e) {
     step(t('Import failed: {why}', { why: e && e.message || e }));

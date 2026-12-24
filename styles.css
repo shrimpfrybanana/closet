@@ -265,3 +265,31 @@ form.f .matchrow input{flex:1;width:auto}
 .review .btn.ghost{background:var(--bg)}
 .hint .btn{margin-top:8px}
 .hint p{margin:0}
+
+/* ---------- colors and sizes marked on a product page ---------- */
+.charthint{margin:0}
+.chartwrap{overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+.chartwrap::-webkit-scrollbar{display:none}
+.chart{border-collapse:separate;border-spacing:3px;margin:0 -3px;width:calc(100% + 6px)}
+.chart th,.chart td{padding:0;height:44px;min-width:40px;font-weight:400}
+.chart tr:first-child>*{height:auto;vertical-align:bottom}
+.chart th[scope=row]{width:96px;min-width:96px}
+.cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;height:100%;min-height:44px;border:0;border-radius:8px;padding:2px;background:var(--panel);touch-action:manipulation;cursor:pointer}
+.cell.head{background:none;font-size:14px;font-weight:650;line-height:1.2}
+.cell.has{background:var(--accent-soft)}
+th[scope=row] .cell{flex-direction:row;justify-content:space-between;text-align:left;font-size:13px;font-weight:550;padding:4px 6px 4px 0}
+th[scope=row] .cell.has{padding-left:6px}
+.cell[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
+th[scope=row] .cell[aria-pressed=true]{padding-left:6px}
+.mks{display:flex;flex-wrap:wrap;justify-content:center;max-width:36px;flex:none}
+.mk{display:inline-flex}
+.mk svg{width:17px;height:17px;stroke-width:2.2}
+.mk.tried svg{transform:scale(.75)}
+.mk.nofit{color:var(--recycled)} .mk.owned,.mk.fits{color:var(--accent)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:4px}
+.markbox{margin:10px 0 0}
+.markbox .t{font-weight:700}
+.markbox .chip{background:var(--bg)}
+.markbox .chip.on{background:var(--accent)}
+.markbox .danger{color:var(--recycled)}
