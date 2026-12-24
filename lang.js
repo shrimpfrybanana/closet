@@ -60,6 +60,11 @@ const ZH = {
   '"{name}" is not a closet file. Pick closet-import.closet.': '「{name}」不是衣櫃檔案。請選擇 .closet 檔案。',
   'Saving photos… {n} of {total}': '儲存照片中… {n} / {total}', 'Saving items…': '儲存項目中…',
   'Imported {n} items, {p} photos': '已匯入 {n} 件、{p} 張照片', 'Added {n} translations': '已加入 {n} 筆翻譯', 'Import failed: {why}': '匯入失敗：{why}',
+  // matched to a product or not
+  'Not matched': '未配對商品', 'Matched to a product': '已配對商品', 'Not matched to a product': '未配對商品',
+  'These have no product number or product link. Open one to add it.': '這些項目沒有商品編號或商品連結。點開即可加入。',
+  'Add its product number, or paste the link to its page.': '輸入商品編號，或貼上商品頁面的連結。', '485303 or https://…': '485303 或 https://…',
+  "That isn't a product number or a full link. Check it and try again.": '這不是商品編號或完整連結，請檢查後再試一次。',
   // redesigned screens
   'Name, color, size, code…': '名稱、顏色、尺寸、編號…',
   'Search': '搜尋',
